@@ -1,0 +1,32 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# --- Local data (never commit user PDFs or the vector store) ---
+data/pdfs/*
+!data/pdfs/.gitkeep
+data/chroma/
+data/index/
+*.pdf
+
+# --- Secrets / local config ---
+.env
+
+# --- Tooling ---
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
