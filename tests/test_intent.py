@@ -34,3 +34,20 @@ def test_overview_questions_are_detected(question):
 )
 def test_targeted_questions_are_not_overview(question):
     assert is_overview_request(question) is False
+
+
+@pytest.mark.parametrize("question", ["سلام", "درود", "سلام!", "ممنون", "خداحافظ", "hello", "Hi!", "thanks"])
+def test_greetings_are_smalltalk(question):
+    from rag.intent import is_smalltalk
+
+    assert is_smalltalk(question) is True
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["سلام، موضوع این چیه؟", "الگوریتم ژنتیک چیست؟", "ممنون، حالا فصل ۳ را بگو"],
+)
+def test_real_questions_are_not_smalltalk(question):
+    from rag.intent import is_smalltalk
+
+    assert is_smalltalk(question) is False
