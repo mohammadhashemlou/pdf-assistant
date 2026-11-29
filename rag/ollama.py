@@ -81,15 +81,22 @@ class OllamaClient:
         return r.json()["embedding"]
 
     # ------------------------------------------------------------------ chat
-    def chat_stream(
+    def stream_events(
         self,
         model: str,
         messages: list[dict[str, str]],
         *,
         num_ctx: int = 4096,
         temperature: float = 0.2,
-        max_tokens: int = 768,
-    ) -> Iterator[str]:
+        max_tokens: int = 1024,
+    ) -> Iterator[tuple[str, str]]:
+        """Yield ("thinking"|"content", text) pairs.
+
+        Qwen3 and other reasoning models emit a separate `thinking` field before
+        the answer. Keeping the two apart matters: reasoning must never leak into
+        the answer text, but the UI still wants to show that work is happening.
+        """
+
         payload = {
             "model": model,
             "messages": messages,
@@ -118,13 +125,36 @@ class OllamaClient:
                         continue
                     if event.get("error"):
                         raise OllamaError(str(event["error"]))
-                    piece = (event.get("message") or {}).get("content", "")
+                    message = event.get("message") or {}
+                    reasoning = message.get("thinking") or ""
+                    if reasoning:
+                        yield "thinking", reasoning
+                    piece = message.get("content") or ""
                     if piece:
-                        yield piece
+                        yield "content", piece
                     if event.get("done"):
                         break
         except requests.RequestException as exc:
             raise OllamaError(f"Chat request failed: {exc}") from exc
+
+    def chat_stream(
+        self,
+        model: str,
+        messages: list[dict[str, str]],
+        *,
+        num_ctx: int = 4096,
+        temperature: float = 0.2,
+        max_tokens: int = 1024,
+    ) -> Iterator[str]:
+        for kind, text in self.stream_events(
+            model,
+            messages,
+            num_ctx=num_ctx,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        ):
+            if kind == "content":
+                yield text
 
     def chat(self, model: str, messages: list[dict[str, str]], **kwargs) -> str:
         return "".join(self.chat_stream(model, messages, **kwargs)).strip()

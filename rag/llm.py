@@ -20,8 +20,18 @@ class Answerer:
         context: str,
         history: list[dict[str, str]] | None = None,
     ) -> Iterator[str]:
+        for kind, text in self.stream_events(question, context, history):
+            if kind == "content":
+                yield text
+
+    def stream_events(
+        self,
+        question: str,
+        context: str,
+        history: list[dict[str, str]] | None = None,
+    ) -> Iterator[tuple[str, str]]:
         messages = build_messages(question, context, history)
-        yield from self.client.chat_stream(
+        yield from self.client.stream_events(
             self.settings.llm_model,
             messages,
             num_ctx=self.settings.num_ctx,

@@ -4,9 +4,10 @@ Each phase ends with something you can run and verify. No phase depends on unfin
 
 ## Phase 1 — Environment and model ✅
 - [x] Project skeleton, configuration, tests
-- [ ] Ollama installed and running
-- [ ] `qwen3:4b` and `bge-m3` pulled
-- [ ] `python cli/doctor.py` reports **ready**
+- [x] Ollama installed, server running with models inside `./models`
+- [x] `qwen3:4b-instruct-2507-q4_K_M` and `bge-m3` pulled
+- [x] `python cli/doctor.py` reports **ready**
+- [x] End-to-end run on a real paper (index 5.7 s, answer ~3 s)
 
 **Done when:** the doctor script prints `ready`.
 

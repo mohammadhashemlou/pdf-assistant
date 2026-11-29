@@ -71,8 +71,8 @@ Indexing is also cached by file hash, so re-uploading the same PDF is free.
 ## Quick start
 
 ```bash
-# 1. install Ollama, then pull the two models (one time, ~3.8 GB total)
-ollama pull qwen3:4b
+# 1. install Ollama, then pull the two models (one time, ~3.7 GB total)
+ollama pull qwen3:4b-instruct-2507-q4_K_M
 ollama pull bge-m3
 
 # 2. python environment
@@ -108,17 +108,23 @@ resolved path. The `models/` folder is git-ignored.
 
 | Model | Size | Role |
 |---|---|---|
-| `qwen3:4b` | ~2.6 GB | default chat model — fast, fits an 8 GB GPU with room for context |
-| `qwen3:8b` | ~5.2 GB | better reasoning and summarising, slower |
+| `qwen3:4b-instruct-2507-q4_K_M` | ~2.5 GB | **default** — non-thinking instruct model, answers directly |
 | `bge-m3` | ~1.2 GB | multilingual embeddings, 1024 dimensions, strong on Persian |
+| `qwen3:8b` | ~5.2 GB | better reasoning and summarising, slower, tight on 8 GB VRAM |
+| `qwen3:4b` | ~2.5 GB | thinking variant — see the note below before using it |
 
 Swap them without touching code:
 
 ```bash
-ollama pull qwen3:8b
 set LLM_MODEL=qwen3:8b        # Windows cmd
 # export LLM_MODEL=qwen3:8b   # bash
 ```
+
+> **Why not the thinking variant?** Qwen3's hybrid models emit a `<think>` block before answering.
+> Measured on a 4B model here, a single RAG question burned **1022 of 1024** output tokens on
+> reasoning and returned an empty answer. The chat template shipped with `qwen3:4b` always opens the
+> think block, so it cannot be disabled through the API. The `-instruct-2507` build has no think
+> block at all: same size, roughly 4x faster, and it follows the grounding prompt more literally.
 
 ## Configuration
 
@@ -130,10 +136,11 @@ Copy `.env.example` to `.env`. Everything is optional.
 | `LLM_MODEL` | `qwen3:4b` | chat model |
 | `EMBED_MODEL` | `bge-m3` | embedding model |
 | `NUM_CTX` | `4096` | context window; raise only if you have VRAM to spare |
+| `MAX_TOKENS` | `1024` | answer budget; Qwen3 spends part of it on internal reasoning |
 | `TEMPERATURE` | `0.2` | lower = more literal answers |
 | `TOP_K` | `6` | passages retrieved per question |
 | `MIN_SCORE` | `0.45` | drop weak matches (cosine similarity) |
-| `CHUNK_SIZE` | `2400` | characters per chunk (~600 tokens) |
+| `CHUNK_SIZE` | `1400` | characters per chunk (~600 tokens) |
 | `CHUNK_OVERLAP` | `320` | characters shared between neighbours |
 | `REWRITE_FOLLOWUPS` | `1` | rewrite follow-up questions before retrieval |
 
@@ -192,6 +199,21 @@ pytest
 ```
 
 Extraction, chunking and prompt assembly are covered by unit tests that need neither Ollama nor a GPU.
+
+## Measured on this machine
+
+Numbers from the reference setup: RTX 4060 Laptop (8 GB), i7-14650HX, 16 GB RAM.
+Test document: an 18-page arXiv paper (68,588 characters of extracted text).
+
+| Step | Result |
+|---|---|
+| Extraction | 19 pages, 68,588 chars, ~1s |
+| Chunking | 88 chunks, avg 937 chars, page + section on every chunk |
+| Indexing (extract + embed + store) | **5.7 s** |
+| Answer latency (warm model) | **~3 s** for a 2-sentence cited answer |
+| Retrieval scores, relevant question | 0.50 – 0.54 cosine |
+| Retrieval scores, unrelated question | 0.33 – 0.42 → filtered by the 0.45 floor |
+| Out-of-document question | refused, 0 sources, no hallucination |
 
 ## Known limitations
 

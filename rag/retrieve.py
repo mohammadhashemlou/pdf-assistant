@@ -22,6 +22,26 @@ class Retriever:
         hits = self.store.query(vector, doc_id=doc_id, k=k or self.settings.top_k)
         return [hit for hit in hits if hit.score >= self.settings.min_score]
 
+    def overview(self, doc_id: str, limit: int = 8) -> list[Retrieved]:
+        """Sample the document for questions that similarity search cannot answer.
+
+        "What is this about?" has no neighbourhood in vector space, so we take the
+        opening of the document plus evenly spaced passages across it. The result
+        is coverage, not relevance — every sampled passage keeps its real page
+        number so the answer can still be checked.
+        """
+
+        rows = self.store.doc_chunks(doc_id)
+        if not rows:
+            return []
+        if len(rows) <= limit:
+            return rows
+
+        indices = {0, 1}
+        for step in range(1, limit - 1):
+            indices.add(round(step * (len(rows) - 1) / (limit - 1)))
+        return [rows[i] for i in sorted(indices)][:limit]
+
     @staticmethod
     def build_context(hits: list[Retrieved]) -> tuple[str, list[Source]]:
         """Turn retrieved chunks into a numbered, page-labelled context block."""

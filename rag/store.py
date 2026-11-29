@@ -56,6 +56,35 @@ class ChunkStore:
     def count(self) -> int:
         return self._collection.count()
 
+    def doc_chunks(self, doc_id: str) -> list[Retrieved]:
+        """Every chunk of one document, in reading order.
+
+        Used by the overview path, which needs coverage of the whole document
+        rather than the handful of passages closest to a query vector.
+        """
+
+        result = self._collection.get(
+            where={"doc_id": doc_id}, include=["documents", "metadatas"]
+        )
+        rows: list[Retrieved] = []
+        for chunk_id, text, meta in zip(
+            result.get("ids") or [],
+            result.get("documents") or [],
+            result.get("metadatas") or [],
+        ):
+            meta = meta or {}
+            rows.append(
+                Retrieved(
+                    chunk_id=chunk_id,
+                    text=text or "",
+                    page=int(meta.get("page", 0)),
+                    section=str(meta.get("section", "")),
+                    score=1.0,
+                )
+            )
+        rows.sort(key=lambda r: (r.page, r.chunk_id))
+        return rows
+
     def query(
         self,
         vector: list[float],

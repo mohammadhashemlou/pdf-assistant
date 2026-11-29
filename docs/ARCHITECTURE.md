@@ -48,6 +48,12 @@ afford a tokenizer. The rules:
 Every chunk stores `doc_id`, `page`, `section`, `index`. Retrieval quality depends far more on these
 metadata fields than on the embedding model.
 
+**Two texts per chunk.** The text that gets embedded is prefixed with the document title and the
+section name (`"Retrieval-Augmented Generation … — 2.2 Retriever: DPR"`), because a chunk that begins
+mid-argument is ambiguous on its own. The text stored for the prompt stays clean, so citations read
+naturally. Measured effect: top scores for relevant questions rose from ~0.49 to ~0.54, and the
+separation from irrelevant passages widened.
+
 ## Retrieval
 
 Cosine similarity over `bge-m3` vectors, `top_k = 6`, with a `min_score = 0.45` floor. The floor exists
@@ -56,6 +62,20 @@ miss that produces "not found" is far better than a retrieval miss that produces
 
 Passages are re-sorted by page before being placed in the prompt, so the model reads them in document
 order and produces a coherent answer instead of a shuffled one.
+
+### The question similarity search cannot answer
+
+"What is the main idea of this paper?" has no neighbourhood in vector space. Measured on a real paper,
+the abstract scored 0.42 against that question while "the price of bread today" scored 0.42 as well —
+the ranking was pure noise, and the six retrieved passages were the acknowledgements and the
+references.
+
+`rag/intent.py` detects this class of question (Persian and English, and it deliberately backs off
+when the question names a chapter or page, since "summarize chapter 3" is a *targeted* request).
+Those questions are answered from **coverage instead of relevance**: the opening of the document plus
+evenly spaced passages across it, up to eight, each keeping its real page number. It is not a
+map-reduce summariser — it is a sample of the document that a small model can summarise honestly,
+with pages you can check.
 
 ## Prompting
 

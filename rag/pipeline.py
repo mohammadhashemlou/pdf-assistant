@@ -11,15 +11,29 @@ from rag.chunk import chunk_document, chunk_stats
 from rag.config import Settings, load_settings
 from rag.embed import Embedder
 from rag.extract import extract_pdf
+from rag.intent import is_overview_request
 from rag.llm import Answerer
 from rag.ollama import OllamaClient, OllamaError
-from rag.prompt import looks_like_refusal
+from rag.prompt import looks_like_refusal, refusal_message
 from rag.registry import DocRecord, Registry
 from rag.retrieve import Retriever
 from rag.store import ChunkStore
 from rag.types import Source
 
 ProgressFn = Callable[[str, int, int], None]
+
+
+def _embed_text(title: str, section: str, text: str) -> str:
+    """Text used for the vector, not for the prompt.
+
+    A chunk that begins mid-argument is ambiguous on its own ("this method" —
+    which method?). Prefixing the document title and the section name gives the
+    embedding the context a human reader would have, which measurably improves
+    ranking on long documents. The chunk text stored for the prompt stays clean.
+    """
+
+    header = " — ".join(part for part in (title, section) if part)
+    return f"{header}\n{text}" if header else text
 
 
 @dataclass(slots=True)
@@ -86,7 +100,7 @@ class PdfAssistant:
             progress("embed", 0, len(chunks))
 
         vectors = self.embedder.embed(
-            [c.text for c in chunks],
+            [_embed_text(document.title, c.section, c.text) for c in chunks],
             progress=(lambda done, total: progress("embed", done, total)) if progress else None,
         )
 
@@ -119,6 +133,14 @@ class PdfAssistant:
         )
 
     # -------------------------------------------------------------------- ask
+    def _resolve_doc(self, doc_id: str | None) -> str | None:
+        """Fall back to the single indexed document when none was named."""
+
+        if doc_id:
+            return doc_id
+        docs = self.registry.all()
+        return docs[0].doc_id if len(docs) == 1 else None
+
     def ask(
         self,
         question: str,
@@ -132,21 +154,31 @@ class PdfAssistant:
         if self.settings.rewrite_followups and history:
             search_query = self.answerer.rewrite_question(question, history)
 
-        hits = self.retriever.search(search_query, doc_id=doc_id, k=k)
+        resolved_doc = self._resolve_doc(doc_id)
+        if resolved_doc and is_overview_request(question):
+            hits = self.retriever.overview(resolved_doc, limit=self.settings.overview_chunks)
+            mode = "overview"
+        else:
+            hits = self.retriever.search(search_query, doc_id=resolved_doc, k=k)
+            mode = "search"
+
         context, sources = self.retriever.build_context(hits)
 
-        yield {"type": "sources", "sources": sources, "query": search_query}
+        yield {"type": "sources", "sources": sources, "query": search_query, "mode": mode}
 
         if not sources:
-            message = "در متن پیدا نشد. برای این سؤال بخش مرتبطی در سند پیدا نشد."
+            message = refusal_message(question)
             yield {"type": "token", "text": message}
             yield {"type": "done", "answer": message, "refused": True}
             return
 
         pieces: list[str] = []
-        for token in self.answerer.stream(question, context, history):
-            pieces.append(token)
-            yield {"type": "token", "text": token}
+        for kind, text in self.answerer.stream_events(question, context, history):
+            if kind == "thinking":
+                yield {"type": "thinking", "text": text}
+            else:
+                pieces.append(text)
+                yield {"type": "token", "text": text}
 
         answer = "".join(pieces).strip()
         yield {"type": "done", "answer": answer, "refused": looks_like_refusal(answer)}

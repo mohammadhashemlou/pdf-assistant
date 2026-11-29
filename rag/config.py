@@ -42,16 +42,17 @@ def _bool(key: str, default: bool) -> bool:
 @dataclass(frozen=True, slots=True)
 class Settings:
     ollama_host: str = "http://127.0.0.1:11434"
-    llm_model: str = "qwen3:4b"
+    llm_model: str = "qwen3:4b-instruct-2507-q4_K_M"
     embed_model: str = "bge-m3"
 
     num_ctx: int = 4096
     temperature: float = 0.2
-    max_tokens: int = 768
+    max_tokens: int = 1024
 
     top_k: int = 6
+    overview_chunks: int = 8
     min_score: float = 0.45
-    chunk_size: int = 2400
+    chunk_size: int = 1400
     chunk_overlap: int = 320
     min_chunk_chars: int = 180
     rewrite_followups: bool = True
@@ -84,14 +85,15 @@ def load_settings(**overrides) -> Settings:
 
     base = Settings(
         ollama_host=_str("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/"),
-        llm_model=_str("LLM_MODEL", "qwen3:4b"),
+        llm_model=_str("LLM_MODEL", "qwen3:4b-instruct-2507-q4_K_M"),
         embed_model=_str("EMBED_MODEL", "bge-m3"),
         num_ctx=_int("NUM_CTX", 4096),
         temperature=_float("TEMPERATURE", 0.2),
-        max_tokens=_int("MAX_TOKENS", 768),
+        max_tokens=_int("MAX_TOKENS", 1024),
         top_k=_int("TOP_K", 6),
+        overview_chunks=_int("OVERVIEW_CHUNKS", 8),
         min_score=_float("MIN_SCORE", 0.45),
-        chunk_size=_int("CHUNK_SIZE", 2400),
+        chunk_size=_int("CHUNK_SIZE", 1400),
         chunk_overlap=_int("CHUNK_OVERLAP", 320),
         min_chunk_chars=_int("MIN_CHUNK_CHARS", 180),
         rewrite_followups=_bool("REWRITE_FOLLOWUPS", True),

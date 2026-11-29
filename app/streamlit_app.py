@@ -212,6 +212,7 @@ def main() -> None:
     ]
 
     with st.chat_message("assistant"):
+        status = st.empty()
         placeholder = st.empty()
         answer = ""
         sources = []
@@ -223,14 +224,21 @@ def main() -> None:
             ):
                 if event["type"] == "sources":
                     sources = event["sources"]
+                elif event["type"] == "thinking":
+                    if not answer:
+                        status.caption("در حال استدلال…")
                 elif event["type"] == "token":
+                    if not answer:
+                        status.empty()
                     answer += event["text"]
                     placeholder.markdown(answer + "▌")
         except OllamaError as exc:
             placeholder.empty()
+            status.empty()
             st.error(f"خطای Ollama: {exc}")
             st.stop()
 
+        status.empty()
         placeholder.markdown(answer or "—")
         render_sources(sources)
 

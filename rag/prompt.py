@@ -7,6 +7,8 @@ and refuse when the answer is absent.
 
 from __future__ import annotations
 
+import re
+
 SYSTEM_PROMPT = """You are a careful document assistant. You answer ONLY from the numbered context passages supplied below.
 
 Rules:
@@ -14,8 +16,9 @@ Rules:
 2. If the context does not contain the answer, reply with exactly this and nothing else:
    "در متن پیدا نشد." or "Not found in the document." (match the question language)
    Never guess and never fill the gap with general knowledge.
-3. Cite the page for every factual claim, using the page number printed in the passage label,
-   for example: (صفحه 12) for Persian answers, (page 12) for English answers.
+3. Cite the page for every factual claim, using the page number printed in the passage label.
+   Write the citation in the language of your answer, even though the labels themselves are in Persian:
+   (صفحه 12) for a Persian answer, (page 12) for an English answer.
 4. Reuse the document's own terminology for technical terms. Do not invent names, numbers, dates or citations.
 5. Answer in the same language as the question. Persian question -> Persian answer. English question -> English answer.
 6. Be concise: one to four short paragraphs, or a bulleted list when the question asks for one.
@@ -39,6 +42,20 @@ NOT_FOUND_MARKERS = (
 )
 
 MAX_HISTORY_TURNS = 4
+
+_PERSIAN = re.compile(r"[\u0600-\u06FF]")
+
+
+def is_persian(text: str) -> bool:
+    return bool(_PERSIAN.search(text))
+
+
+def refusal_message(question: str) -> str:
+    """Say 'not found' in the language the question was asked in."""
+
+    if is_persian(question):
+        return "در متن پیدا نشد. برای این سؤال بخش مرتبطی در سند پیدا نشد."
+    return "Not found in the document. No passage in this PDF is relevant to that question."
 
 
 def build_messages(
