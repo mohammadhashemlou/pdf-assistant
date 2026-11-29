@@ -1,0 +1,130 @@
+"""Thin HTTP client for a locally running Ollama server.
+
+We talk to Ollama over plain HTTP on purpose: no SDK, no hidden magic, so every
+request the app makes is visible and easy to debug.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Iterator
+
+import requests
+
+
+class OllamaError(RuntimeError):
+    """Raised when the local Ollama server is unreachable or misbehaving."""
+
+
+class OllamaClient:
+    def __init__(self, host: str = "http://127.0.0.1:11434", timeout: int = 300) -> None:
+        self.host = host.rstrip("/")
+        self.timeout = timeout
+        self._session = requests.Session()
+
+    # ---------------------------------------------------------------- health
+    def is_up(self) -> bool:
+        try:
+            r = self._session.get(f"{self.host}/api/tags", timeout=3)
+            return r.status_code == 200
+        except requests.RequestException:
+            return False
+
+    def list_models(self) -> list[str]:
+        try:
+            r = self._session.get(f"{self.host}/api/tags", timeout=5)
+            r.raise_for_status()
+        except requests.RequestException as exc:
+            raise OllamaError(
+                f"Cannot reach Ollama at {self.host}. Is it running? ({exc})"
+            ) from exc
+        data = r.json()
+        return [m.get("name", "") for m in data.get("models", [])]
+
+    def has_model(self, name: str) -> bool:
+        installed = self.list_models()
+        if name in installed:
+            return True
+        base = name.split(":")[0]
+        return any(m.split(":")[0] == base for m in installed)
+
+    # ------------------------------------------------------------- embedding
+    def embed(self, model: str, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        payload = {"model": model, "input": texts}
+        try:
+            r = self._session.post(f"{self.host}/api/embed", json=payload, timeout=self.timeout)
+            if r.status_code == 404:
+                # very old Ollama builds only expose /api/embeddings
+                return [self._legacy_embed(model, t) for t in texts]
+            r.raise_for_status()
+        except requests.RequestException as exc:
+            raise OllamaError(f"Embedding request failed: {exc}") from exc
+
+        data = r.json()
+        vectors = data.get("embeddings")
+        if not vectors:
+            raise OllamaError(
+                f"Model '{model}' returned no embeddings. "
+                f"Pull it with: ollama pull {model}"
+            )
+        return vectors
+
+    def _legacy_embed(self, model: str, text: str) -> list[float]:
+        r = self._session.post(
+            f"{self.host}/api/embeddings",
+            json={"model": model, "prompt": text},
+            timeout=self.timeout,
+        )
+        r.raise_for_status()
+        return r.json()["embedding"]
+
+    # ------------------------------------------------------------------ chat
+    def chat_stream(
+        self,
+        model: str,
+        messages: list[dict[str, str]],
+        *,
+        num_ctx: int = 4096,
+        temperature: float = 0.2,
+        max_tokens: int = 768,
+    ) -> Iterator[str]:
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            "options": {
+                "num_ctx": num_ctx,
+                "temperature": temperature,
+                "num_predict": max_tokens,
+            },
+        }
+        try:
+            with self._session.post(
+                f"{self.host}/api/chat", json=payload, stream=True, timeout=self.timeout
+            ) as r:
+                if r.status_code == 404:
+                    raise OllamaError(
+                        f"Model '{model}' is not installed. Run: ollama pull {model}"
+                    )
+                r.raise_for_status()
+                for line in r.iter_lines(decode_unicode=True):
+                    if not line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if event.get("error"):
+                        raise OllamaError(str(event["error"]))
+                    piece = (event.get("message") or {}).get("content", "")
+                    if piece:
+                        yield piece
+                    if event.get("done"):
+                        break
+        except requests.RequestException as exc:
+            raise OllamaError(f"Chat request failed: {exc}") from exc
+
+    def chat(self, model: str, messages: list[dict[str, str]], **kwargs) -> str:
+        return "".join(self.chat_stream(model, messages, **kwargs)).strip()
