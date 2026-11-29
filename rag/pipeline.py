@@ -14,7 +14,7 @@ from rag.extract import extract_pdf
 from rag.intent import is_overview_request
 from rag.llm import Answerer
 from rag.ollama import OllamaClient, OllamaError
-from rag.prompt import looks_like_refusal, refusal_message
+from rag.prompt import is_persian, looks_like_refusal, refusal_message
 from rag.registry import DocRecord, Registry
 from rag.retrieve import Retriever
 from rag.store import ChunkStore
@@ -162,7 +162,7 @@ class PdfAssistant:
             hits = self.retriever.search(search_query, doc_id=resolved_doc, k=k)
             mode = "search"
 
-        context, sources = self.retriever.build_context(hits)
+        context, sources = self.retriever.build_context(hits, persian=is_persian(question))
 
         yield {"type": "sources", "sources": sources, "query": search_query, "mode": mode}
 

@@ -43,7 +43,7 @@ class Retriever:
         return [rows[i] for i in sorted(indices)][:limit]
 
     @staticmethod
-    def build_context(hits: list[Retrieved]) -> tuple[str, list[Source]]:
+    def build_context(hits: list[Retrieved], persian: bool = True) -> tuple[str, list[Source]]:
         """Turn retrieved chunks into a numbered, page-labelled context block."""
 
         ordered = sorted(hits, key=lambda h: (h.page, -h.score))
@@ -58,7 +58,10 @@ class Retriever:
             seen.add(fingerprint)
 
             n = len(sources) + 1
-            label = f"[منبع {n} | صفحه {hit.page}"
+            if persian:
+                label = f"[منبع {n} | صفحه {hit.page}"
+            else:
+                label = f"[Source {n} | page {hit.page}"
             if hit.section:
                 label += f" | {hit.section}"
             label += "]"

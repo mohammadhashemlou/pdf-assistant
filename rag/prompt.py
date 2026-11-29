@@ -13,17 +13,30 @@ SYSTEM_PROMPT = """You are a careful document assistant. You answer ONLY from th
 
 Rules:
 1. Use only the context. Never use outside knowledge, even when you are sure of the answer.
-2. If the context does not contain the answer, reply with exactly this and nothing else:
-   "در متن پیدا نشد." or "Not found in the document." (match the question language)
+2. If the context does not contain the answer, reply with exactly this and nothing else: {refusal}
    Never guess and never fill the gap with general knowledge.
 3. Cite the page for every factual claim, using the page number printed in the passage label.
-   Write the citation in the language of your answer, even though the labels themselves are in Persian:
-   (صفحه 12) for a Persian answer, (page 12) for an English answer.
+   Always write the citation exactly like this: {cite}
 4. Reuse the document's own terminology for technical terms. Do not invent names, numbers, dates or citations.
-5. Answer in the same language as the question. Persian question -> Persian answer. English question -> English answer.
+5. Write the entire answer in {language}, whatever language the context passages are in.
 6. Be concise: one to four short paragraphs, or a bulleted list when the question asks for one.
    No preamble, no restating the question, no phrases like "based on the provided context".
 """
+
+
+def system_prompt(persian: bool) -> str:
+    """Fill the language-dependent slots of the system prompt.
+
+    Hard-coding both citation formats in one prompt does not work: the model
+    copies whichever example it saw last, so English answers came back with
+    Persian citations. One format at a time fixes it.
+    """
+
+    return SYSTEM_PROMPT.format(
+        refusal="در متن پیدا نشد." if persian else "Not found in the document.",
+        cite="(صفحه 12)" if persian else "(page 12)",
+        language="Persian" if persian else "English",
+    )
 
 REWRITE_PROMPT = """You rewrite follow-up questions into standalone questions for a document search engine.
 
@@ -62,8 +75,11 @@ def build_messages(
     question: str,
     context: str,
     history: list[dict[str, str]] | None = None,
+    persian: bool | None = None,
 ) -> list[dict[str, str]]:
-    messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    if persian is None:
+        persian = is_persian(question)
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt(persian)}]
 
     turns = [t for t in (history or []) if t.get("role") in {"user", "assistant"}]
     for turn in turns[-MAX_HISTORY_TURNS * 2:]:
