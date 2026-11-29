@@ -1,0 +1,186 @@
+# PDF Assistant — local RAG chat over your PDFs
+
+Ask questions about any PDF and get answers **grounded in the document**, with the page number cited.
+Everything runs on your own machine: no API keys, no cloud, no per-token cost.
+
+> **Status:** skeleton + core pipeline implemented (extraction → chunking → embeddings → retrieval → cited answers).
+> UI, evaluation and packaging are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+---
+
+## Why RAG instead of pasting the PDF into the model?
+
+A 400-page PDF is far larger than any context window you can afford to fill on every question — and
+stuffing it in is slow, expensive and inaccurate. RAG inverts the problem:
+
+1. the document is processed **once** into small, overlapping chunks;
+2. each chunk is turned into a vector and stored locally;
+3. a question retrieves only the handful of chunks that actually matter;
+4. the model sees ~6 passages instead of 400 pages.
+
+Result: fast answers, tiny memory footprint, and — most importantly — an answer you can **verify**,
+because every claim points at a page.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph index["Index — once per file"]
+        A[PDF] --> B[Text extraction<br/>PyMuPDF]
+        B --> C[Chunking<br/>+ page & section metadata]
+        C --> D[Embeddings<br/>bge-m3 via Ollama]
+        D --> E[(ChromaDB)]
+    end
+
+    subgraph query["Answer — every question"]
+        Q[Question] --> R[Embed question]
+        R --> S[Top-k retrieval<br/>cosine]
+        S --> T[Prompt assembly<br/>numbered passages]
+        T --> U[Local LLM<br/>Qwen3 via Ollama]
+        U --> V[Answer + page citations]
+    end
+
+    E --> S
+```
+
+Two separate paths is the key design decision: the expensive work happens once, and questions stay fast.
+Indexing is also cached by file hash, so re-uploading the same PDF is free.
+
+## Features
+
+- **Fully local** — Ollama only, no outbound requests, works offline.
+- **Page-level citations** — every retrieved passage carries `page` and `section`, shown under the answer.
+- **Strict grounding** — the system prompt forbids outside knowledge; if the answer is not in the
+  document the assistant says so instead of guessing.
+- **Bilingual** — Persian and English documents and questions, answered in the question's language.
+- **Persian-aware text normalisation** — Arabic `ي`/`ك` → Persian `ی`/`ک`, Persian/Arabic digits,
+  bidi control characters and tatweel are cleaned before embedding.
+- **Follow-up questions** — short questions like "why did they use it?" are rewritten into standalone
+  queries before retrieval, so conversation context survives.
+- **Caching** — a document is indexed once, keyed by SHA-256 of the file.
+
+## Requirements
+
+| Component | Version | Notes |
+|---|---|---|
+| Python | 3.10+ | tested on 3.13 |
+| [Ollama](https://ollama.com/download) | latest | runs the LLM and the embedding model |
+| Disk | ~5 GB | models + vector store |
+| GPU | optional | 8 GB VRAM comfortably runs a 4B model |
+
+## Quick start
+
+```bash
+# 1. install Ollama, then pull the two models (one time, ~3.8 GB total)
+ollama pull qwen3:4b
+ollama pull bge-m3
+
+# 2. python environment
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+pip install -r requirements.txt
+
+# 3. sanity check: is Ollama up, are the models there?
+python cli/doctor.py
+
+# 4. index a PDF and ask something
+python cli/index_pdf.py data/pdfs/your-file.pdf
+python cli/ask.py
+
+# 5. or use the UI
+streamlit run app/streamlit_app.py
+```
+
+## Models
+
+| Model | Size | Role |
+|---|---|---|
+| `qwen3:4b` | ~2.6 GB | default chat model — fast, fits an 8 GB GPU with room for context |
+| `qwen3:8b` | ~5.2 GB | better reasoning and summarising, slower |
+| `bge-m3` | ~1.2 GB | multilingual embeddings, 1024 dimensions, strong on Persian |
+
+Swap them without touching code:
+
+```bash
+ollama pull qwen3:8b
+set LLM_MODEL=qwen3:8b        # Windows cmd
+# export LLM_MODEL=qwen3:8b   # bash
+```
+
+## Configuration
+
+Copy `.env.example` to `.env`. Everything is optional.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` | Ollama endpoint |
+| `LLM_MODEL` | `qwen3:4b` | chat model |
+| `EMBED_MODEL` | `bge-m3` | embedding model |
+| `NUM_CTX` | `4096` | context window; raise only if you have VRAM to spare |
+| `TEMPERATURE` | `0.2` | lower = more literal answers |
+| `TOP_K` | `6` | passages retrieved per question |
+| `MIN_SCORE` | `0.25` | drop weak matches (cosine similarity) |
+| `CHUNK_SIZE` | `2400` | characters per chunk (~600 tokens) |
+| `CHUNK_OVERLAP` | `320` | characters shared between neighbours |
+| `REWRITE_FOLLOWUPS` | `1` | rewrite follow-up questions before retrieval |
+
+## Project layout
+
+```
+rag/
+  extract.py    PDF → pages/paragraphs, Persian normalisation, heading detection
+  chunk.py      paragraphs → overlapping chunks with page + section metadata
+  embed.py      batched embeddings through Ollama
+  store.py      ChromaDB persistence and cosine search
+  retrieve.py   search + numbered context assembly
+  prompt.py     the grounding prompt (the main anti-hallucination control)
+  llm.py        streaming answers, follow-up rewriting
+  pipeline.py   orchestration: index_pdf(), ask()
+cli/            doctor, index, interactive chat
+app/            Streamlit UI
+tests/          unit tests (pytest)
+```
+
+## Testing
+
+```bash
+pytest
+```
+
+Extraction, chunking and prompt assembly are covered by unit tests that need neither Ollama nor a GPU.
+
+## Known limitations
+
+- **Scanned PDFs are rejected**, not silently mishandled — they need OCR, which this version does not include.
+- **Tables and formulas** extract poorly with PyMuPDF; expect degraded answers on table-heavy pages.
+- **Page numbers** come from the PDF page index, not from a printed page number in the footer.
+- **Small models** can still be confidently wrong; the sources panel is there so you can check.
+
+## Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md). Next up: a 20-question evaluation set with retrieval hit-rate
+and faithfulness numbers, a reranker, a FastAPI layer, and Docker packaging.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+---
+
+## راهنمای فارسی
+
+**این پروژه چیست؟** یک برنامه محلی که PDF را می‌خواند و به سؤال‌های تو درباره‌ی همان فایل جواب می‌دهد،
+با ذکر شماره صفحه. هیچ API و هزینه‌ای ندارد.
+
+**سه قدم برای اجرا:**
+
+1. Ollama را از [ollama.com/download](https://ollama.com/download) نصب کن، بعد در cmd بزن:
+   ```
+   ollama pull qwen3:4b
+   ollama pull bge-m3
+   ```
+2. در پوشه پروژه: `python -m venv .venv` و بعد `.venv\Scripts\activate` و `pip install -r requirements.txt`
+3. `streamlit run app/streamlit_app.py` — فایل را بارگذاری کن، «ایندکس کن» را بزن، سؤال بپرس.
+
+مدل‌ها فقط یک‌بار دانلود می‌شوند و بعد از آن همه‌چیز آفلاین کار می‌کند.
