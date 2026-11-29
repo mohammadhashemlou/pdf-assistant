@@ -22,84 +22,238 @@ from rag.pipeline import PdfAssistant  # noqa: E402
 
 st.set_page_config(page_title="PDF Assistant", layout="wide")
 
-st.markdown(
-    """
-    <style>
-      .block-container { padding-top: 2.2rem; max-width: 1150px; }
-      .src-card { border-left: 2px solid rgba(140,140,150,.45); padding: .35rem .7rem; margin: .35rem 0; }
-      .src-meta { font-size: .78rem; opacity: .75; }
-      .pill { display:inline-block; font-size:.72rem; padding:.1rem .45rem; border:1px solid rgba(140,140,150,.45); border-radius:999px; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+TEXTS = {
+    "fa": {
+        "title": "دستیار PDF",
+        "caption": "چت با فایل PDF — کاملاً محلی، بدون API و بدون هزینه",
+        "lang": "زبان",
+        "models": "مدل‌ها",
+        "host": "سرور",
+        "llm": "مدل زبانی",
+        "embed": "مدل embedding",
+        "embed_help": "متن سند با این مدل به بردار تبدیل می‌شود. تغییرش نیاز به ایندکس مجدد دارد.",
+        "topk": "تعداد قطعه‌ی بازیابی‌شده",
+        "topk_help": "برای هر سؤال، این تعداد قطعه از سند پیدا و به مدل داده می‌شود. "
+                     "۶ یعنی مدل فقط ۶ تکه‌ی مرتبط‌تر را می‌بیند، نه کل فایل. "
+                     "کمتر = سریع‌تر و متمرکزتر، بیشتر = پوشش بیشتر ولی کندتر و پرحرف‌تر.",
+        "rewrite": "بازنویسی سؤال‌های پیرو",
+        "rewrite_help": "سؤال‌هایی مثل «چرا از این روش استفاده کرده؟» را قبل از جستجو "
+                        "به یک سؤال مستقل تبدیل می‌کند تا جستجو درست انجام شود.",
+        "doc": "سند",
+        "upload": "یک PDF انتخاب کن",
+        "force": "ایندکس مجدد حتی اگر قبلاً انجام شده",
+        "index": "ایندکس کن",
+        "indexed_docs": "اسناد ایندکس‌شده",
+        "select_doc": "انتخاب سند",
+        "clear": "پاک کردن گفتگو",
+        "status_up": "Ollama وصل است",
+        "status_down": "Ollama در دسترس نیست. اجرا کن: ollama serve",
+        "model_missing": "مدل نصب نیست",
+        "empty": "یک PDF بارگذاری کن و «ایندکس کن» را بزن. ایندکس فقط یک‌بار انجام می‌شود؛ "
+                 "بعد از آن هر سؤال در چند ثانیه پاسخ داده می‌شود.",
+        "sources": "منابع",
+        "page": "صفحه",
+        "score": "امتیاز",
+        "input": "سؤالت را بنویس…",
+        "thinking": "در حال استدلال…",
+        "extract": "استخراج متن",
+        "embedding": "ساخت بردار معنایی",
+        "store": "ذخیره در دیتابیس",
+        "processing": "در حال پردازش…",
+        "ready": "آماده شد",
+        "already": "این فایل قبلاً ایندکس شده بود.",
+        "doc_id": "شناسه",
+        "mismatch": "این سند با مدل embedding دیگری ایندکس شده است. برای نتیجه‌ی درست، دوباره ایندکس کن.",
+        "ollama_error": "خطای Ollama",
+        "unexpected": "خطای غیرمنتظره",
+        "no_models": "هیچ مدلی پیدا نشد",
+        "overview_note": "پاسخ بر پایه‌ی نمونه‌ای از سراسر سند ساخته شد.",
+    },
+    "en": {
+        "title": "PDF Assistant",
+        "caption": "Chat with a PDF — fully local, no API, no cost",
+        "lang": "Language",
+        "models": "Models",
+        "host": "Server",
+        "llm": "Language model",
+        "embed": "Embedding model",
+        "embed_help": "Converts document text into vectors. Changing it requires re-indexing.",
+        "topk": "Retrieved passages",
+        "topk_help": "How many chunks are fetched per question and handed to the model. "
+                     "6 means the model sees only the six most relevant passages, not the whole file. "
+                     "Lower = faster and more focused, higher = broader coverage but slower and wordier.",
+        "rewrite": "Rewrite follow-up questions",
+        "rewrite_help": "Turns 'why did they use it?' into a standalone question before retrieval, "
+                        "so follow-ups still find the right passages.",
+        "doc": "Document",
+        "upload": "Choose a PDF",
+        "force": "Re-index even if already indexed",
+        "index": "Index",
+        "indexed_docs": "Indexed documents",
+        "select_doc": "Select document",
+        "clear": "Clear chat",
+        "status_up": "Ollama connected",
+        "status_down": "Ollama is not reachable. Run: ollama serve",
+        "model_missing": "Model not installed",
+        "empty": "Upload a PDF and press Index. Indexing happens once; after that every question "
+                 "is answered in a few seconds.",
+        "sources": "Sources",
+        "page": "page",
+        "score": "score",
+        "input": "Ask something…",
+        "thinking": "Thinking…",
+        "extract": "Extracting text",
+        "embedding": "Building vectors",
+        "store": "Storing",
+        "processing": "Working…",
+        "ready": "Ready",
+        "already": "This file was already indexed.",
+        "doc_id": "id",
+        "mismatch": "This document was indexed with a different embedding model. Re-index for correct results.",
+        "ollama_error": "Ollama error",
+        "unexpected": "Unexpected error",
+        "no_models": "No models found",
+        "overview_note": "Answer built from a sample of the whole document.",
+    },
+}
+
+EMBED_HINTS = ("embed", "bge", "m3", "e5-", "gte", "minilm")
+
+
+def tr(key: str) -> str:
+    return TEXTS[st.session_state.lang][key]
 
 
 @st.cache_resource(show_spinner=False)
-def get_assistant(host: str, llm: str, embed: str, k: int, rewrite: bool) -> PdfAssistant:
-    settings = load_settings(
-        ollama_host=host,
-        llm_model=llm,
-        embed_model=embed,
-        top_k=k,
-        rewrite_followups=rewrite,
-    )
-    return PdfAssistant(settings)
+def get_assistant(host: str, embed: str) -> PdfAssistant:
+    """Cached per (host, embedding model) — the two things that touch the store."""
+
+    return PdfAssistant(load_settings(ollama_host=host, embed_model=embed))
 
 
-def init_state() -> None:
-    st.session_state.setdefault("messages", [])
-    st.session_state.setdefault("doc_id", None)
-    st.session_state.setdefault("doc_title", None)
+def css(lang: str) -> str:
+    base = """
+    @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
+    html, body, .stApp, [data-testid="stSidebar"], input, textarea, button, select {
+        font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif !important;
+    }
+    .block-container { padding-top: 2rem; max-width: 1150px; }
+    .src-card { border-left: 2px solid rgba(140,140,150,.45); padding: .35rem .7rem; margin: .35rem 0; }
+    .src-meta { font-size: .78rem; opacity: .75; }
+    .pill { display:inline-block; font-size:.72rem; padding:.1rem .45rem;
+            border:1px solid rgba(140,140,150,.45); border-radius:999px; }
+    """
+    if lang != "fa":
+        return f"<style>{base}</style>"
+
+    rtl = """
+    [data-testid="stAppViewContainer"] > [data-testid="stSidebar"] {
+        order: 2;
+        border-right: none !important;
+        border-left: 1px solid rgba(140,140,150,.25);
+    }
+    [data-testid="stSidebarCollapsedControl"] { left: auto !important; right: .75rem !important; }
+    [data-testid="stMarkdownContainer"], [data-testid="stChatMessage"] { direction: rtl; }
+    [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
+    [data-testid="stMarkdownContainer"] h1, [data-testid="stMarkdownContainer"] h2,
+    [data-testid="stMarkdownContainer"] h3 { unicode-bidi: plaintext; text-align: start; }
+    [data-testid="stWidgetLabel"] p, [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] label { text-align: right; }
+    [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
+    .src-card { border-left: none; border-right: 2px solid rgba(140,140,150,.45); }
+    """
+    return f"<style>{base}{rtl}</style>"
 
 
-def render_sources(sources) -> None:
+def split_models(models: list[str], embed_current: str) -> tuple[list[str], list[str]]:
+    embedding = [m for m in models if any(h in m.lower() for h in EMBED_HINTS)]
+    others = [m for m in models if m not in embedding]
+    if embed_current not in embedding:
+        embedding.insert(0, embed_current)
+    return others or [embed_current], embedding
+
+
+def render_sources(sources, mode: str) -> None:
     if not sources:
         return
-    with st.expander(f"منابع ({len(sources)})", expanded=False):
+    with st.expander(f"{tr('sources')} ({len(sources)})", expanded=False):
+        if mode == "overview":
+            st.caption(tr("overview_note"))
         for src in sources:
             section = f" · {src.section}" if src.section else ""
             st.markdown(
-                f'<div class="src-card"><span class="pill">صفحه {src.page}</span>'
-                f'<span class="src-meta">{section} · امتیاز {src.score:.2f}</span><br>'
+                f'<div class="src-card"><span class="pill">{tr("page")} {src.page}</span>'
+                f'<span class="src-meta">{section} · {tr("score")} {src.score:.2f}</span><br>'
                 f"{src.preview}…</div>",
                 unsafe_allow_html=True,
             )
 
 
-def sidebar(assistant: PdfAssistant) -> None:
-    with st.sidebar:
-        st.subheader("مدل‌ها")
+def init_state() -> None:
+    st.session_state.setdefault("lang", "fa")
+    st.session_state.setdefault("messages", [])
+    st.session_state.setdefault("doc_id", None)
+    st.session_state.setdefault("doc_title", None)
 
-        defaults = assistant.settings
-        host = st.text_input("Ollama host", value=defaults.ollama_host)
-        llm = st.text_input("مدل زبانی", value=defaults.llm_model)
-        embed = st.text_input("مدل embedding", value=defaults.embed_model)
-        k = st.slider("تعداد قطعه بازیابی‌شده", 3, 12, defaults.top_k)
-        rewrite = st.checkbox("بازنویسی سؤال‌های پیرو", value=defaults.rewrite_followups)
+
+def sidebar(assistant: PdfAssistant, settings) -> dict:
+    with st.sidebar:
+        choice = st.radio(
+            tr("lang"),
+            options=["fa", "en"],
+            format_func=lambda code: "فارسی" if code == "fa" else "English",
+            index=0 if st.session_state.lang == "fa" else 1,
+            horizontal=True,
+        )
+        if choice != st.session_state.lang:
+            st.session_state.lang = choice
+            st.rerun()
 
         st.divider()
-        st.subheader("سند")
+        st.subheader(tr("models"))
 
-        upload = st.file_uploader("یک PDF انتخاب کن", type=["pdf"])
-        force = st.checkbox("ایندکس مجدد حتی اگر قبلاً انجام شده", value=False)
+        try:
+            installed = assistant.client.list_models()
+        except OllamaError:
+            installed = []
+        llm_options, embed_options = split_models(installed, settings.embed_model)
+
+        st.caption(f"{tr('host')}: `{settings.ollama_host}`")
+
+        llm_model = st.selectbox(
+            tr("llm"),
+            options=llm_options,
+            index=llm_options.index(settings.llm_model) if settings.llm_model in llm_options else 0,
+            help=None if installed else tr("no_models"),
+        )
+        embed_model = st.selectbox(
+            tr("embed"),
+            options=embed_options,
+            index=embed_options.index(settings.embed_model) if settings.embed_model in embed_options else 0,
+            help=tr("embed_help"),
+        )
+
+        top_k = st.slider(tr("topk"), 3, 12, settings.top_k, help=tr("topk_help"))
+        rewrite = st.checkbox(tr("rewrite"), value=settings.rewrite_followups, help=tr("rewrite_help"))
+
+        st.divider()
+        st.subheader(tr("doc"))
+
+        upload = st.file_uploader(tr("upload"), type=["pdf"])
+        force = st.checkbox(tr("force"), value=False)
 
         if upload is not None:
-            target = defaults.pdf_dir / upload.name
+            target = settings.pdf_dir / upload.name
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists() or target.stat().st_size != upload.size:
                 target.write_bytes(upload.getbuffer())
 
-            if st.button("ایندکس کن", type="primary", use_container_width=True):
-                bar = st.progress(0.0, text="در حال پردازش…")
+            if st.button(tr("index"), type="primary", use_container_width=True):
+                bar = st.progress(0.0, text=tr("processing"))
+                labels = {"extract": tr("extract"), "embed": tr("embedding"), "store": tr("store")}
 
                 def progress(stage: str, done: int, total: int) -> None:
                     ratio = (done / total) if total else 0.0
-                    labels = {
-                        "extract": "استخراج متن",
-                        "embed": "ساخت بردار معنایی",
-                        "store": "ذخیره در دیتابیس",
-                    }
                     bar.progress(min(ratio, 1.0), text=f"{labels.get(stage, stage)} — {done}/{total}")
 
                 try:
@@ -109,86 +263,81 @@ def sidebar(assistant: PdfAssistant) -> None:
                     st.error(str(exc))
                 except OllamaError as exc:
                     bar.empty()
-                    st.error(f"خطای Ollama: {exc}")
-                except Exception as exc:  # pragma: no cover - unexpected
+                    st.error(f"{tr('ollama_error')}: {exc}")
+                except Exception as exc:  # pragma: no cover
                     bar.empty()
-                    st.error(f"خطای غیرمنتظره: {exc}")
+                    st.error(f"{tr('unexpected')}: {exc}")
                 else:
                     bar.empty()
                     st.session_state.doc_id = report.doc_id
                     st.session_state.doc_title = report.title
                     st.session_state.messages = []
                     if report.skipped:
-                        st.info("این فایل قبلاً ایندکس شده بود.")
+                        st.info(tr("already"))
                     else:
-                        st.success(
-                            f"آماده شد: {report.pages} صفحه، {report.chunks} قطعه، {report.seconds}s"
-                        )
+                        st.success(f"{tr('ready')}: {report.pages}p · {report.chunks} · {report.seconds}s")
 
         docs = assistant.registry.all()
         if docs:
             st.divider()
-            st.caption("اسناد ایندکس‌شده")
+            st.caption(tr("indexed_docs"))
             options = {f"{r.title} ({r.pages}p)": r for r in docs}
-            current = next(
-                (label for label, r in options.items() if r.doc_id == st.session_state.doc_id),
-                None,
-            )
             labels = list(options.keys())
-            choice = st.selectbox(
-                "انتخاب سند",
+            current = next(
+                (lbl for lbl, r in options.items() if r.doc_id == st.session_state.doc_id), None
+            )
+            picked = st.selectbox(
+                tr("select_doc"),
                 labels,
                 index=labels.index(current) if current in labels else 0,
                 label_visibility="collapsed",
             )
-            if choice:
-                record = options[choice]
-                st.session_state.doc_id = record.doc_id
-                st.session_state.doc_title = record.title
+            record = options[picked]
+            st.session_state.doc_id = record.doc_id
+            st.session_state.doc_title = record.title
+            if record.embed_model and record.embed_model != settings.embed_model:
+                st.warning(tr("mismatch"))
 
         st.divider()
-        if st.button("پاک کردن گفتگو", use_container_width=True):
+        if st.button(tr("clear"), use_container_width=True):
             st.session_state.messages = []
             st.rerun()
 
         health = assistant.health()
         st.divider()
         if health["ollama_up"]:
-            st.caption(f"Ollama وصل است · {len(health['models'])} مدل")
+            st.caption(f"{tr('status_up')} · {len(health['models'])}")
         else:
-            st.error("Ollama در دسترس نیست. در cmd اجرا کن: ollama serve")
-        if health["missing"]:
-            for model in health["missing"]:
-                st.warning(f"مدل نصب نیست: `{model}`\n\n`ollama pull {model}`")
+            st.error(tr("status_down"))
+        for model in health["missing"]:
+            st.warning(f"{tr('model_missing')}: `{model}`\n\n`ollama pull {model}`")
+
+    return {"llm": llm_model, "embed": embed_model, "top_k": top_k, "rewrite": rewrite}
 
 
 def main() -> None:
     init_state()
+    st.markdown(css(st.session_state.lang), unsafe_allow_html=True)
 
-    st.title("PDF Assistant")
-    st.caption("چت با فایل PDF — کاملاً محلی، بدون API و بدون هزینه")
+    settings = load_settings()
+    assistant = get_assistant(settings.ollama_host, settings.embed_model)
 
-    defaults = load_settings()
-    assistant = get_assistant(
-        defaults.ollama_host,
-        defaults.llm_model,
-        defaults.embed_model,
-        defaults.top_k,
-        defaults.rewrite_followups,
-    )
+    st.title(tr("title"))
+    st.caption(tr("caption"))
 
-    sidebar(assistant)
+    controls = sidebar(assistant, settings)
+    if controls["embed"] != settings.embed_model:
+        assistant = get_assistant(settings.ollama_host, controls["embed"])
 
     if not st.session_state.doc_id:
-        st.info(
-            "برای شروع، یک PDF در نوار کنار بارگذاری کن و «ایندکس کن» را بزن. "
-            "ایندکس فقط یک‌بار انجام می‌شود؛ بعد از آن هر سؤال در چند ثانیه پاسخ داده می‌شود."
-        )
+        st.info(tr("empty"))
         st.stop()
 
+    direction = "rtl" if st.session_state.lang == "fa" else "ltr"
     st.markdown(
-        f"**{st.session_state.doc_title}** · "
-        f'<span class="src-meta">doc_id: {st.session_state.doc_id[:12]}</span>',
+        f'<div dir="{direction}" style="text-align:start;margin-bottom:.4rem">'
+        f"<b>{st.session_state.doc_title}</b> · "
+        f'<span class="src-meta">{tr("doc_id")}: {st.session_state.doc_id[:12]}</span></div>',
         unsafe_allow_html=True,
     )
 
@@ -196,9 +345,9 @@ def main() -> None:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             if message["role"] == "assistant":
-                render_sources(message.get("sources", []))
+                render_sources(message.get("sources", []), message.get("mode", "search"))
 
-    question = st.chat_input("سؤالت را بنویس…")
+    question = st.chat_input(tr("input"))
     if not question:
         return
 
@@ -207,26 +356,30 @@ def main() -> None:
         st.markdown(question)
 
     history = [
-        {"role": m["role"], "content": m["content"]}
-        for m in st.session_state.messages[:-1]
+        {"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]
     ]
 
     with st.chat_message("assistant"):
         status = st.empty()
         placeholder = st.empty()
         answer = ""
-        sources = []
+        sources: list = []
+        mode = "search"
         try:
             for event in assistant.ask(
                 question,
                 doc_id=st.session_state.doc_id,
                 history=history,
+                k=controls["top_k"],
+                model=controls["llm"],
+                rewrite=controls["rewrite"],
             ):
                 if event["type"] == "sources":
                     sources = event["sources"]
+                    mode = event.get("mode", "search")
                 elif event["type"] == "thinking":
                     if not answer:
-                        status.caption("در حال استدلال…")
+                        status.caption(tr("thinking"))
                 elif event["type"] == "token":
                     if not answer:
                         status.empty()
@@ -235,15 +388,15 @@ def main() -> None:
         except OllamaError as exc:
             placeholder.empty()
             status.empty()
-            st.error(f"خطای Ollama: {exc}")
+            st.error(f"{tr('ollama_error')}: {exc}")
             st.stop()
 
         status.empty()
         placeholder.markdown(answer or "—")
-        render_sources(sources)
+        render_sources(sources, mode)
 
     st.session_state.messages.append(
-        {"role": "assistant", "content": answer, "sources": sources}
+        {"role": "assistant", "content": answer, "sources": sources, "mode": mode}
     )
 
 

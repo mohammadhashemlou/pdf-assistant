@@ -147,12 +147,20 @@ class PdfAssistant:
         doc_id: str | None = None,
         history: list[dict[str, str]] | None = None,
         k: int | None = None,
+        model: str | None = None,
+        rewrite: bool | None = None,
     ) -> Iterator[dict]:
-        """Yield events: {"type": "sources"|"token"|"done", ...}."""
+        """Yield events: {"type": "sources"|"thinking"|"token"|"done", ...}.
 
+        Model, top-k and follow-up rewriting are per-call arguments so the UI can
+        change them without rebuilding the assistant (and without reopening the
+        vector store).
+        """
+
+        do_rewrite = self.settings.rewrite_followups if rewrite is None else rewrite
         search_query = question
-        if self.settings.rewrite_followups and history:
-            search_query = self.answerer.rewrite_question(question, history)
+        if do_rewrite and history:
+            search_query = self.answerer.rewrite_question(question, history, model=model)
 
         resolved_doc = self._resolve_doc(doc_id)
         if resolved_doc and is_overview_request(question):
@@ -173,7 +181,7 @@ class PdfAssistant:
             return
 
         pieces: list[str] = []
-        for kind, text in self.answerer.stream_events(question, context, history):
+        for kind, text in self.answerer.stream_events(question, context, history, model=model):
             if kind == "thinking":
                 yield {"type": "thinking", "text": text}
             else:

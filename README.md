@@ -3,8 +3,10 @@
 Ask questions about any PDF and get answers **grounded in the document**, with the page number cited.
 Everything runs on your own machine: no API keys, no cloud, no per-token cost.
 
-> **Status:** skeleton + core pipeline implemented (extraction → chunking → embeddings → retrieval → cited answers).
-> UI, evaluation and packaging are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** working end to end — index a PDF, ask in Persian or English, get cited answers.
+> Evaluation, packaging and the API layer are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+![PDF Assistant answering a question about a paper, with a sources panel](docs/screenshot.png)
 
 ---
 
@@ -52,7 +54,8 @@ Indexing is also cached by file hash, so re-uploading the same PDF is free.
 - **Page-level citations** — every retrieved passage carries `page` and `section`, shown under the answer.
 - **Strict grounding** — the system prompt forbids outside knowledge; if the answer is not in the
   document the assistant says so instead of guessing.
-- **Bilingual** — Persian and English documents and questions, answered in the question's language.
+- **Bilingual UI** — one toggle switches the whole interface between Persian (RTL, sidebar on the right)
+  and English (LTR), and answers follow the language of the question.
 - **Persian-aware text normalisation** — Arabic `ي`/`ك` → Persian `ی`/`ک`, Persian/Arabic digits,
   bidi control characters and tatweel are cleaned before embedding.
 - **Follow-up questions** — short questions like "why did they use it?" are rewritten into standalone
@@ -138,11 +141,22 @@ Copy `.env.example` to `.env`. Everything is optional.
 | `NUM_CTX` | `4096` | context window; raise only if you have VRAM to spare |
 | `MAX_TOKENS` | `1024` | answer budget; Qwen3 spends part of it on internal reasoning |
 | `TEMPERATURE` | `0.2` | lower = more literal answers |
-| `TOP_K` | `6` | passages retrieved per question |
+| `TOP_K` | `6` | passages retrieved per question — see the note below |
 | `MIN_SCORE` | `0.45` | drop weak matches (cosine similarity) |
 | `CHUNK_SIZE` | `1400` | characters per chunk (~600 tokens) |
 | `CHUNK_OVERLAP` | `320` | characters shared between neighbours |
 | `REWRITE_FOLLOWUPS` | `1` | rewrite follow-up questions before retrieval |
+
+### What `TOP_K` actually does
+
+A 300-page thesis contains roughly 1,800 chunks. Sending all of them to a 4B model is impossible: the
+context window is 4,096 tokens, which holds about six of them.
+
+So for every question the retriever ranks all chunks by cosine similarity and keeps the best `TOP_K`.
+Those six — about 5,600 characters — are the *only* thing the model sees. Lowering it to 3 makes
+answers faster and more focused but risks missing a second relevant section; raising it to 10 gives
+broader coverage at the cost of speed, and small models start losing the thread in longer contexts.
+Six is the balance point for a 4B model at `num_ctx=4096`.
 
 ## Project layout
 
@@ -195,6 +209,7 @@ terminal and leave it open.
 ## Testing
 
 ```bash
+pip install -r requirements-dev.txt
 pytest
 ```
 

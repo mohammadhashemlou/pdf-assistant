@@ -29,10 +29,11 @@ class Answerer:
         question: str,
         context: str,
         history: list[dict[str, str]] | None = None,
+        model: str | None = None,
     ) -> Iterator[tuple[str, str]]:
         messages = build_messages(question, context, history)
         yield from self.client.stream_events(
-            self.settings.llm_model,
+            model or self.settings.llm_model,
             messages,
             num_ctx=self.settings.num_ctx,
             temperature=self.settings.temperature,
@@ -47,14 +48,16 @@ class Answerer:
     ) -> str:
         return "".join(self.stream(question, context, history)).strip()
 
-    def rewrite_question(self, question: str, history: list[dict[str, str]]) -> str:
+    def rewrite_question(
+        self, question: str, history: list[dict[str, str]], model: str | None = None
+    ) -> str:
         """Turn "why did they use it?" into a self-contained search query."""
 
         if not history:
             return question
         try:
             rewritten = self.client.chat(
-                self.settings.llm_model,
+                model or self.settings.llm_model,
                 build_rewrite_messages(question, history),
                 num_ctx=min(self.settings.num_ctx, 2048),
                 temperature=0.0,

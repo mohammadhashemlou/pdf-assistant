@@ -15,12 +15,17 @@ _SUMMARY = [
     for p in (
         r"\bmain\s+(idea|point|topic|theme|argument|message)",
         r"\bwhat\s+is\s+(this|the)\s+(document|paper|file|pdf|book|article)\s+about",
+        r"\bwhat(?:'s|\s+is)\s+(this|it)\s+(pdf|file|document|paper|book)\b",
         r"\boverview\b",
         r"\bsummar(y|ize|ise|ization)",
         r"\btl;?dr\b",
+        # Persian: "این پی دی اف چیه؟" / "این فایل درباره چیست؟"
+        r"(این|آن)\s*(پی\s*دی\s*اف|pdf|فایل|سند|مقاله|کتاب|جزوه|مستند|متن)\s*(درباره|در\s*مورد|چیه|چیست)",
+        r"(پی\s*دی\s*اف|pdf|فایل|سند|مقاله|کتاب|جزوه|مستند|متن)\s*(چیه|چیست)[\s?؟]*$",
+        r"درباره\s*(ی|‌ی)?\s*(چیست|چیه|چی|چه)\s*(است|هست)?[\s?؟]*$",
+        r"در\s*مورد\s*(چیست|چیه|چی|چه)\s*(است|هست)?[\s?؟]*$",
         r"موضوع\s+(اصلی|کلی)",
         r"خلاصه",
-        r"درباره\s*(ی|‌ی)?\s*(چی|چه)",
         r"چه\s+می\s*گوید",
         r"کلیات",
         r"مرور\s+کلی",
