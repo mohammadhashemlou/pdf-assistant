@@ -49,3 +49,27 @@ def is_overview_request(question: str) -> bool:
     if not text or _LOCATOR.search(text):
         return False
     return any(pattern.search(text) for pattern in _SUMMARY)
+
+
+_GREETING = re.compile(
+    r"^\s*(سلام|درود|وقت\s*بخیر|صبح\s*بخیر|عصر\s*بخیر|شب\s*بخیر|"
+    r"hi|hello|hey|yo|good\s+(morning|afternoon|evening))\s*[!.,،؟?]*\s*$",
+    re.IGNORECASE,
+)
+_CLOSING = re.compile(
+    r"^\s*(ممنون|مرسی|متشکرم|سپاس|خداحافظ|خدانگهدار|"
+    r"thanks|thank\s+you|thx|bye|goodbye)\s*[!.,،]*\s*$",
+    re.IGNORECASE,
+)
+
+
+def is_smalltalk(question: str) -> bool:
+    """Greetings and thanks are conversation, not document questions.
+
+    Without this, "سلام" goes through retrieval, finds nothing above the
+    similarity floor, and the app answers "not found in the document" — which is
+    technically correct and completely wrong as a first impression.
+    """
+
+    text = question.replace("\u200c", " ").strip()
+    return bool(_GREETING.match(text) or _CLOSING.match(text))

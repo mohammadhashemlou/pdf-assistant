@@ -107,6 +107,50 @@ setx OLLAMA_MODELS "D:\path\to\pdf-assistant\models"
 Then start the server with `scripts\run_ollama.bat`, which sets the variable for you and prints the
 resolved path. The `models/` folder is git-ignored.
 
+## Getting the models
+
+**This repository contains no model weights.** That is deliberate, not an oversight:
+
+- the two models are **~3.7 GB** of binary blobs; GitHub rejects files over 100 MB and Git LFS
+  charges for bandwidth, so shipping them in git would make the repo unusable;
+- the `models/` folder is listed in `.gitignore`, so a fresh clone starts empty;
+- model files are machine-specific downloads, like `node_modules` — you fetch them, you don't version them.
+
+A fresh clone therefore needs **two commands** before it can answer anything:
+
+```bash
+ollama pull qwen3:4b-instruct-2507-q4_K_M   # 2.5 GB — the language model
+ollama pull bge-m3                          # 1.2 GB — the embedding model
+```
+
+Then confirm the setup:
+
+```bash
+python cli/doctor.py     # prints "ready" when both models and the server are found
+```
+
+If a model is missing, the app does not fail silently — the sidebar shows exactly which one is absent
+and the command that installs it.
+
+### Where the files actually go
+
+By default Ollama writes to `%USERPROFILE%\.ollama\models`. To keep everything inside the project,
+point `OLLAMA_MODELS` at `./models` before pulling:
+
+```bat
+setx OLLAMA_MODELS "D://path//to//pdf-assistant//models"
+```
+
+`scripts\run_ollama.bat` sets that variable for the current session and prints the resolved path, so
+you can start the server without touching environment variables by hand.
+
+| What | Size | In git? |
+|---|---|---|
+| Model weights (`models/`) | ~3.7 GB | no — `.gitignore` |
+| Vector store (`data/chroma/`) | a few MB | no — rebuilt by indexing |
+| Your PDFs (`data/pdfs/`) | your files | no |
+| Source code | < 1 MB | yes |
+
 ## Models
 
 | Model | Size | Role |

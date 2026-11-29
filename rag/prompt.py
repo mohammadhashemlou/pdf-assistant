@@ -39,13 +39,48 @@ def system_prompt(persian: bool) -> str:
     )
 
 REWRITE_PROMPT = """You rewrite follow-up questions into standalone questions for a document search engine.
-
 Rules:
 - Use the conversation to resolve pronouns and ellipsis (it, they, that method, this algorithm).
 - Keep the original language.
 - Keep it short and searchable. Do not answer the question. Do not add information.
 - Output the rewritten question only, on a single line, with no quotes and no prefix.
 """
+
+CHAT_PROMPT = """You are the assistant inside a local PDF chat app. The user has opened the document "{title}".
+
+The message you received is a greeting or a thank-you, not a question about the document.
+Reply with ONE short sentence in {language}, following these examples exactly:
+
+Persian:
+سلام -> سلام! هر سؤالی درباره‌ی این سند داری بپرس.
+ممنون -> خواهش می‌کنم! سؤال بعدی‌ات را بپرس.
+
+English:
+hello -> Hi! Ask me anything about this document.
+thanks -> You're welcome! What else would you like to know?
+
+Do not summarise the document. Do not invent facts about it. Do not mention being an AI model.
+Do not add extra sentences or explanations.
+"""
+
+
+def build_chat_messages(
+    question: str,
+    title: str,
+    history: list[dict[str, str]] | None = None,
+    persian: bool | None = None,
+) -> list[dict[str, str]]:
+    if persian is None:
+        persian = is_persian(question)
+    system = CHAT_PROMPT.format(
+        title=title or ("the document" if not persian else "سند"),
+        language="Persian" if persian else "English",
+    )
+    messages: list[dict[str, str]] = [{"role": "system", "content": system}]
+    for turn in [t for t in (history or []) if t.get("role") in {"user", "assistant"}][-4:]:
+        messages.append({"role": turn["role"], "content": turn["content"]})
+    messages.append({"role": "user", "content": question.strip()})
+    return messages
 
 NOT_FOUND_MARKERS = (
     "در متن پیدا نشد",

@@ -6,7 +6,7 @@ from typing import Iterator
 
 from rag.config import Settings
 from rag.ollama import OllamaClient
-from rag.prompt import build_messages, build_rewrite_messages
+from rag.prompt import build_chat_messages, build_messages, build_rewrite_messages
 
 
 class Answerer:
@@ -47,6 +47,24 @@ class Answerer:
         history: list[dict[str, str]] | None = None,
     ) -> str:
         return "".join(self.stream(question, context, history)).strip()
+
+    def chat_reply(
+        self,
+        question: str,
+        title: str,
+        history: list[dict[str, str]] | None = None,
+        model: str | None = None,
+    ) -> Iterator[tuple[str, str]]:
+        """Answer a greeting or a thank-you without touching the document."""
+
+        messages = build_chat_messages(question, title, history)
+        yield from self.client.stream_events(
+            model or self.settings.llm_model,
+            messages,
+            num_ctx=min(self.settings.num_ctx, 2048),
+            temperature=self.settings.temperature,
+            max_tokens=160,
+        )
 
     def rewrite_question(
         self, question: str, history: list[dict[str, str]], model: str | None = None

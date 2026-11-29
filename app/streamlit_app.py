@@ -41,7 +41,9 @@ TEXTS = {
                         "به یک سؤال مستقل تبدیل می‌کند تا جستجو درست انجام شود.",
         "doc": "سند",
         "upload": "یک PDF انتخاب کن",
-        "force": "ایندکس مجدد حتی اگر قبلاً انجام شده",
+        "force": "ایندکس مجدد",
+        "force_help": "اگر این فایل قبلاً ایندکس شده باشد، دوباره پردازش می‌شود. "
+                      "بدون این تیک، فایل تکراری فوراً باز می‌شود.",
         "index": "ایندکس کن",
         "indexed_docs": "اسناد ایندکس‌شده",
         "select_doc": "انتخاب سند",
@@ -68,6 +70,10 @@ TEXTS = {
         "unexpected": "خطای غیرمنتظره",
         "no_models": "هیچ مدلی پیدا نشد",
         "overview_note": "پاسخ بر پایه‌ی نمونه‌ای از سراسر سند ساخته شد.",
+        "host_hint": "Ollama سرور اجرای مدل‌هاست؛ مدلی که پایین انتخاب می‌کنی روی همین سرور اجرا می‌شود.",
+        "active_model": "مدل فعال",
+        "thinking_warn": "این نسخه‌ی thinking است و بخش زیادی از پاسخ را صرف استدلال می‌کند؛ "
+                         "ممکن است پاسخ خالی بدهد. نسخه‌ی instruct را انتخاب کن.",
     },
     "en": {
         "title": "PDF Assistant",
@@ -87,7 +93,9 @@ TEXTS = {
                         "so follow-ups still find the right passages.",
         "doc": "Document",
         "upload": "Choose a PDF",
-        "force": "Re-index even if already indexed",
+        "force": "Re-index",
+        "force_help": "Process the file again even if it was already indexed. "
+                      "Without this, a known file is opened instantly.",
         "index": "Index",
         "indexed_docs": "Indexed documents",
         "select_doc": "Select document",
@@ -114,6 +122,10 @@ TEXTS = {
         "unexpected": "Unexpected error",
         "no_models": "No models found",
         "overview_note": "Answer built from a sample of the whole document.",
+        "host_hint": "Ollama is the server that runs models; the model you pick below runs on it.",
+        "active_model": "Active model",
+        "thinking_warn": "This is a thinking build: it spends most of the token budget on reasoning "
+                         "and may return an empty answer. Pick the instruct build.",
     },
 }
 
@@ -134,7 +146,8 @@ def get_assistant(host: str, embed: str) -> PdfAssistant:
 def css(lang: str) -> str:
     base = """
     @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
-    html, body, .stApp, [data-testid="stSidebar"], input, textarea, button, select {
+    html, body, .stApp, [data-testid="stSidebar"], input, textarea, button, select,
+    h1, h2, h3, h4, h5, h6, [data-testid="stHeading"] * {
         font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif !important;
     }
     .block-container { padding-top: 2rem; max-width: 1150px; }
@@ -142,6 +155,11 @@ def css(lang: str) -> str:
     .src-meta { font-size: .78rem; opacity: .75; }
     .pill { display:inline-block; font-size:.72rem; padding:.1rem .45rem;
             border:1px solid rgba(140,140,150,.45); border-radius:999px; }
+    /* tighter sidebar: the default spacing wastes a lot of vertical room */
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .55rem !important; }
+    [data-testid="stSidebar"] hr { margin: .35rem 0 !important; }
+    [data-testid="stSidebar"] h3 { margin: .1rem 0 !important; font-size: 1.02rem !important; }
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size: .84rem; }
     """
     if lang != "fa":
         return f"<style>{base}</style>"
@@ -153,12 +171,19 @@ def css(lang: str) -> str:
         border-left: 1px solid rgba(140,140,150,.25);
     }
     [data-testid="stSidebarCollapsedControl"] { left: auto !important; right: .75rem !important; }
+
+    /* direction on the widget wrappers, not text-align: labels are flex boxes,
+       so aligning text inside them does nothing */
+    [data-testid="stSidebar"] [data-testid="stSlider"],
+    [data-testid="stSidebar"] [data-testid="stCheckbox"],
+    [data-testid="stSidebar"] [data-testid="stFileUploader"],
+    [data-testid="stSidebar"] [data-testid="stRadio"],
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] { direction: rtl; }
+
     [data-testid="stMarkdownContainer"], [data-testid="stChatMessage"] { direction: rtl; }
     [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
     [data-testid="stMarkdownContainer"] h1, [data-testid="stMarkdownContainer"] h2,
     [data-testid="stMarkdownContainer"] h3 { unicode-bidi: plaintext; text-align: start; }
-    [data-testid="stWidgetLabel"] p, [data-testid="stSidebar"] p,
-    [data-testid="stSidebar"] label { text-align: right; }
     [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
     .src-card { border-left: none; border-right: 2px solid rgba(140,140,150,.45); }
     """
@@ -219,6 +244,7 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
         llm_options, embed_options = split_models(installed, settings.embed_model)
 
         st.caption(f"{tr('host')}: `{settings.ollama_host}`")
+        st.caption(tr("host_hint"))
 
         llm_model = st.selectbox(
             tr("llm"),
@@ -226,6 +252,9 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
             index=llm_options.index(settings.llm_model) if settings.llm_model in llm_options else 0,
             help=None if installed else tr("no_models"),
         )
+        if "qwen3" in llm_model.lower() and "instruct" not in llm_model.lower():
+            st.warning(tr("thinking_warn"))
+
         embed_model = st.selectbox(
             tr("embed"),
             options=embed_options,
@@ -240,7 +269,7 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
         st.subheader(tr("doc"))
 
         upload = st.file_uploader(tr("upload"), type=["pdf"])
-        force = st.checkbox(tr("force"), value=False)
+        force = st.checkbox(tr("force"), value=False, help=tr("force_help"))
 
         if upload is not None:
             target = settings.pdf_dir / upload.name
@@ -307,6 +336,7 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
         st.divider()
         if health["ollama_up"]:
             st.caption(f"{tr('status_up')} · {len(health['models'])}")
+            st.caption(f"{tr('active_model')}: `{llm_model}`")
         else:
             st.error(tr("status_down"))
         for model in health["missing"]:

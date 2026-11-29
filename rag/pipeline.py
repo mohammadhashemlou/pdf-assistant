@@ -11,7 +11,7 @@ from rag.chunk import chunk_document, chunk_stats
 from rag.config import Settings, load_settings
 from rag.embed import Embedder
 from rag.extract import extract_pdf
-from rag.intent import is_overview_request
+from rag.intent import is_overview_request, is_smalltalk
 from rag.llm import Answerer
 from rag.ollama import OllamaClient, OllamaError
 from rag.prompt import is_persian, looks_like_refusal, refusal_message
@@ -158,11 +158,27 @@ class PdfAssistant:
         """
 
         do_rewrite = self.settings.rewrite_followups if rewrite is None else rewrite
+        resolved_doc = self._resolve_doc(doc_id)
+
+        if is_smalltalk(question):
+            record = self.registry.get(resolved_doc) if resolved_doc else None
+            yield {"type": "sources", "sources": [], "query": question, "mode": "chat"}
+            pieces: list[str] = []
+            for kind, text in self.answerer.chat_reply(
+                question, record.title if record else "", history, model=model
+            ):
+                if kind == "thinking":
+                    yield {"type": "thinking", "text": text}
+                else:
+                    pieces.append(text)
+                    yield {"type": "token", "text": text}
+            yield {"type": "done", "answer": "".join(pieces).strip(), "refused": False}
+            return
+
         search_query = question
         if do_rewrite and history:
             search_query = self.answerer.rewrite_question(question, history, model=model)
 
-        resolved_doc = self._resolve_doc(doc_id)
         if resolved_doc and is_overview_request(question):
             hits = self.retriever.overview(resolved_doc, limit=self.settings.overview_chunks)
             mode = "overview"
