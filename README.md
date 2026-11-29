@@ -142,6 +142,37 @@ app/            Streamlit UI
 tests/          unit tests (pytest)
 ```
 
+## Troubleshooting
+
+**`ollama.com` returns `403 Forbidden`**
+
+The download page is blocked in some regions (the API and model registry are not). The website is
+never required — install from a terminal instead:
+
+```bat
+winget install -e --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
+```
+
+Or take the installer straight from GitHub, which is usually reachable:
+[github.com/ollama/ollama/releases/latest](https://github.com/ollama/ollama/releases/latest) → `OllamaSetup.exe`.
+
+Model downloads do **not** go through `ollama.com`; they use `registry.ollama.ai`, so `ollama pull`
+normally works even when the website is blocked.
+
+**`ollama pull` hangs or times out**
+
+If your network requires a proxy, point Ollama at it before pulling:
+
+```bat
+set HTTPS_PROXY=http://127.0.0.1:PORT
+ollama pull qwen3:4b
+```
+
+**`doctor.py` says Ollama is not reachable**
+
+Ollama must be running. On Windows it starts with the app; otherwise run `ollama serve` in a separate
+terminal and leave it open.
+
 ## Testing
 
 ```bash
