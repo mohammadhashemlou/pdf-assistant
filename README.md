@@ -92,6 +92,18 @@ python cli/ask.py
 streamlit run app/streamlit_app.py
 ```
 
+### Keeping models inside the project
+
+By default Ollama stores models in `%USERPROFILE%\.ollama\models`. To keep everything in one folder,
+point `OLLAMA_MODELS` at `./models` before pulling:
+
+```bat
+setx OLLAMA_MODELS "D:\path\to\pdf-assistant\models"
+```
+
+Then start the server with `scripts\run_ollama.bat`, which sets the variable for you and prints the
+resolved path. The `models/` folder is git-ignored.
+
 ## Models
 
 | Model | Size | Role |
@@ -120,7 +132,7 @@ Copy `.env.example` to `.env`. Everything is optional.
 | `NUM_CTX` | `4096` | context window; raise only if you have VRAM to spare |
 | `TEMPERATURE` | `0.2` | lower = more literal answers |
 | `TOP_K` | `6` | passages retrieved per question |
-| `MIN_SCORE` | `0.25` | drop weak matches (cosine similarity) |
+| `MIN_SCORE` | `0.45` | drop weak matches (cosine similarity) |
 | `CHUNK_SIZE` | `2400` | characters per chunk (~600 tokens) |
 | `CHUNK_OVERLAP` | `320` | characters shared between neighbours |
 | `REWRITE_FOLLOWUPS` | `1` | rewrite follow-up questions before retrieval |

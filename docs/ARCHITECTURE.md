@@ -50,7 +50,7 @@ metadata fields than on the embedding model.
 
 ## Retrieval
 
-Cosine similarity over `bge-m3` vectors, `top_k = 6`, with a `min_score = 0.25` floor. The floor exists
+Cosine similarity over `bge-m3` vectors, `top_k = 6`, with a `min_score = 0.45` floor. The floor exists
 so that an unrelated question returns *nothing* rather than the six least-bad passages — a retrieval
 miss that produces "not found" is far better than a retrieval miss that produces a confident wrong answer.
 

@@ -13,6 +13,9 @@ data/chroma/
 data/index/
 *.pdf
 
+# --- Local models (multi-GB, downloaded by Ollama) ---
+models/
+
 # --- Secrets / local config ---
 .env
 

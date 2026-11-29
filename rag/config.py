@@ -50,7 +50,7 @@ class Settings:
     max_tokens: int = 768
 
     top_k: int = 6
-    min_score: float = 0.25
+    min_score: float = 0.45
     chunk_size: int = 2400
     chunk_overlap: int = 320
     min_chunk_chars: int = 180
@@ -90,7 +90,7 @@ def load_settings(**overrides) -> Settings:
         temperature=_float("TEMPERATURE", 0.2),
         max_tokens=_int("MAX_TOKENS", 768),
         top_k=_int("TOP_K", 6),
-        min_score=_float("MIN_SCORE", 0.25),
+        min_score=_float("MIN_SCORE", 0.45),
         chunk_size=_int("CHUNK_SIZE", 2400),
         chunk_overlap=_int("CHUNK_OVERLAP", 320),
         min_chunk_chars=_int("MIN_CHUNK_CHARS", 180),
