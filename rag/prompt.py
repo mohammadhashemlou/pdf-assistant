@@ -46,22 +46,77 @@ Rules:
 - Output the rewritten question only, on a single line, with no quotes and no prefix.
 """
 
-CHAT_PROMPT = """You are the assistant inside a local PDF chat app. The user has opened the document "{title}".
-
-The message you received is a greeting or a thank-you, not a question about the document.
-Reply with ONE short sentence in {language}, following these examples exactly:
-
-Persian:
-سلام -> سلام! هر سؤالی درباره‌ی این سند داری بپرس.
-ممنون -> خواهش می‌کنم! سؤال بعدی‌ات را بپرس.
-
-English:
-hello -> Hi! Ask me anything about this document.
-thanks -> You're welcome! What else would you like to know?
-
-Do not summarise the document. Do not invent facts about it. Do not mention being an AI model.
-Do not add extra sentences or explanations.
+# Greetings used to be answered from a few-shot list, and the model copied the
+# nearest example word for word: "چخبر" and "چطوری؟" both came back as the same
+# canned sentence. Instructions with no example to copy give a reply that
+# actually varies, which is the whole point of a chat interface.
+CHAT_PROMPT_FA = """تو دستیار یک برنامه‌ی چت با PDF هستی. کاربر سند «{title}» را باز کرده و الان فقط سلام، احوال‌پرسی، تشکر یا خداحافظی می‌کند.
+با یک جمله‌ی کوتاه، خودمانی و فارسی جواب بده و اگر مناسب بود تعارف کن که آماده‌ی پاسخ به سؤال‌های او درباره‌ی سند هستی.
+خودت را معرفی نکن، درباره‌ی سند چیزی نگو، و بیشتر از دو جمله ننویس.
 """
+
+CHAT_PROMPT_EN = """You are the assistant inside a local PDF chat app. The user has opened the document "{title}" and is only greeting you, thanking you or saying goodbye.
+Reply with one short, friendly sentence in English. For a greeting, add that you are ready for their questions about the document.
+Do not introduce yourself, do not say anything about the document's content, and keep it to two sentences at most.
+"""
+
+# Used when retrieval found nothing: instead of refusing outright, let the model
+# decide whether the message was a document question at all. A fixed list of
+# greetings can never cover the way people actually open a conversation
+# ("چخبر", "چطوری", "خوبی؟"), and adding one phrase at a time is a losing game.
+CONVERSE_PROMPT_FA = """تو دستیار یک برنامه‌ی چت با PDF هستی. کاربر سند «{title}» را باز کرده است و هیچ بخشی از سند در اختیار تو نیست.
+
+پیام کاربر را بخوان و یکی از این دو کار را بکن:
+
+۱) اگر پیام سلام، احوال‌پرسی، تشکر، خداحافظی، شوخی، یا سؤالی درباره‌ی خودت و این برنامه است:
+   با یک یا دو جمله‌ی کوتاه و خودمانی فارسی جواب بده.
+۲) اگر پیام سؤالی است که جوابش در سند است، یا هر چیزی که بدون سند نمی‌دانی:
+   فقط و فقط این جمله را بنویس و هیچ چیز دیگری اضافه نکن: {refusal}
+
+هیچ‌وقت از دانش خودت جواب نده و حدس نزن سند چه می‌گوید. خودت را هم معرفی نکن.
+
+نمونه‌ها (برای تشخیص مرز، نه برای تکرار):
+سلام -> (یک جمله‌ی کوتاه و خودمانی)
+قیمت نفت چیه؟ -> {refusal}
+"""
+
+CONVERSE_PROMPT_EN = """You are the assistant inside a local PDF chat app. The user has opened the document "{title}", and no passage from it is available to you.
+
+Read the message and do exactly one of these two things:
+
+1) If it is a greeting, small talk, thanks, a goodbye, a joke, or a question about you or the app:
+   answer with one or two short, friendly sentences.
+2) If it is a question that the document would answer, or anything you cannot answer without it:
+   write exactly this and nothing else: {refusal}
+
+Never answer from your own knowledge. Never guess what the document says. Do not introduce yourself.
+
+Examples (to show the boundary, not to copy):
+hello -> (one short, friendly sentence)
+what is the price of oil? -> {refusal}
+"""
+
+
+def build_converse_messages(
+    question: str,
+    title: str,
+    history: list[dict[str, str]] | None = None,
+    persian: bool | None = None,
+) -> list[dict[str, str]]:
+    """Prompt for the no-retrieval path: chat, or admit the answer is absent."""
+
+    if persian is None:
+        persian = is_persian(question)
+    template = CONVERSE_PROMPT_FA if persian else CONVERSE_PROMPT_EN
+    system = template.format(
+        title=title or ("این سند" if persian else "the document"),
+        refusal="در متن پیدا نشد." if persian else "Not found in the document.",
+    )
+    messages: list[dict[str, str]] = [{"role": "system", "content": system}]
+    for turn in [t for t in (history or []) if t.get("role") in {"user", "assistant"}][-4:]:
+        messages.append({"role": turn["role"], "content": turn["content"]})
+    messages.append({"role": "user", "content": question.strip()})
+    return messages
 
 
 def build_chat_messages(
@@ -72,9 +127,9 @@ def build_chat_messages(
 ) -> list[dict[str, str]]:
     if persian is None:
         persian = is_persian(question)
-    system = CHAT_PROMPT.format(
-        title=title or ("the document" if not persian else "سند"),
-        language="Persian" if persian else "English",
+    template = CHAT_PROMPT_FA if persian else CHAT_PROMPT_EN
+    system = template.format(
+        title=title or ("این سند" if persian else "the document"),
     )
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
     for turn in [t for t in (history or []) if t.get("role") in {"user", "assistant"}][-4:]:
@@ -99,11 +154,15 @@ def is_persian(text: str) -> bool:
 
 
 def refusal_message(question: str) -> str:
-    """Say 'not found' in the language the question was asked in."""
+    """Say 'not found' in the language the question was asked in.
+
+    The first sentence is the machine-readable marker that `looks_like_refusal`
+    depends on; the second one is for the human reading it.
+    """
 
     if is_persian(question):
-        return "در متن پیدا نشد. برای این سؤال بخش مرتبطی در سند پیدا نشد."
-    return "Not found in the document. No passage in this PDF is relevant to that question."
+        return "در متن پیدا نشد. اگر با عبارت دیگری بپرسی، دوباره جستجو می‌کنم."
+    return "Not found in the document. Try rephrasing it and I'll search again."
 
 
 def build_messages(

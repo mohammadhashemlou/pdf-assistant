@@ -1,0 +1,26 @@
+# Fonts are bundled in app/static so the app renders Persian correctly with no
+# internet connection. A CDN import silently falls back to Tahoma (or tofu) when
+# the network blocks it, which is exactly what happens on many networks.
+[server]
+enableStaticServing = true
+
+[theme]
+font = "Vazir"
+
+[[theme.fontFaces]]
+family = "Vazir"
+url = "app/static/Vazir-Regular.ttf"
+weight = 400
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Vazir"
+url = "app/static/Vazir-Medium.ttf"
+weight = 500
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Vazir"
+url = "app/static/Vazir-Bold.ttf"
+weight = 700
+style = "normal"

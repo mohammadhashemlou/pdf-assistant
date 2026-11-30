@@ -30,7 +30,7 @@ TEXTS = {
         "models": "مدل‌ها",
         "host": "سرور",
         "llm": "مدل زبانی",
-        "embed": "مدل embedding",
+        "embed": "مدل امبدینگ",
         "embed_help": "متن سند با این مدل به بردار تبدیل می‌شود. تغییرش نیاز به ایندکس مجدد دارد.",
         "topk": "تعداد قطعه‌ی بازیابی‌شده",
         "topk_help": "برای هر سؤال، این تعداد قطعه از سند پیدا و به مدل داده می‌شود. "
@@ -48,7 +48,8 @@ TEXTS = {
         "indexed_docs": "اسناد ایندکس‌شده",
         "select_doc": "انتخاب سند",
         "clear": "پاک کردن گفتگو",
-        "status_up": "Ollama وصل است",
+        "status_up": "اتصال به Ollama برقرار است",
+        "models_n": "{n} مدل",
         "status_down": "Ollama در دسترس نیست. اجرا کن: ollama serve",
         "model_missing": "مدل نصب نیست",
         "empty": "یک PDF بارگذاری کن و «ایندکس کن» را بزن. ایندکس فقط یک‌بار انجام می‌شود؛ "
@@ -65,7 +66,7 @@ TEXTS = {
         "ready": "آماده شد",
         "already": "این فایل قبلاً ایندکس شده بود.",
         "doc_id": "شناسه",
-        "mismatch": "این سند با مدل embedding دیگری ایندکس شده است. برای نتیجه‌ی درست، دوباره ایندکس کن.",
+        "mismatch": "این سند با مدل امبدینگ دیگری ایندکس شده است. برای نتیجه‌ی درست، دوباره ایندکس کن.",
         "ollama_error": "خطای Ollama",
         "unexpected": "خطای غیرمنتظره",
         "no_models": "هیچ مدلی پیدا نشد",
@@ -74,6 +75,9 @@ TEXTS = {
         "active_model": "مدل فعال",
         "thinking_warn": "این نسخه‌ی thinking است و بخش زیادی از پاسخ را صرف استدلال می‌کند؛ "
                          "ممکن است پاسخ خالی بدهد. نسخه‌ی instruct را انتخاب کن.",
+        "suggestion": "می‌توانی از این‌ها شروع کنی",
+        "summary": "{pages} صفحه · {chunks} قطعه · {seconds} ثانیه",
+        "doc_label": "{title} · {pages} صفحه",
     },
     "en": {
         "title": "PDF Assistant",
@@ -100,7 +104,8 @@ TEXTS = {
         "indexed_docs": "Indexed documents",
         "select_doc": "Select document",
         "clear": "Clear chat",
-        "status_up": "Ollama connected",
+        "status_up": "Connected to Ollama",
+        "models_n": "{n} models",
         "status_down": "Ollama is not reachable. Run: ollama serve",
         "model_missing": "Model not installed",
         "empty": "Upload a PDF and press Index. Indexing happens once; after that every question "
@@ -126,10 +131,40 @@ TEXTS = {
         "active_model": "Active model",
         "thinking_warn": "This is a thinking build: it spends most of the token budget on reasoning "
                          "and may return an empty answer. Pick the instruct build.",
+        "suggestion": "Try one of these",
+        "summary": "{pages}p · {chunks} chunks · {seconds}s",
+        "doc_label": "{title} ({pages}p)",
     },
 }
 
 EMBED_HINTS = ("embed", "bge", "m3", "e5-", "gte", "minilm")
+
+SUGGESTIONS = {
+    "fa": [
+        "موضوع اصلی این سند چیه؟",
+        "چه روش‌هایی معرفی شده؟",
+        "نتیجه‌گیری نهایی چیه؟",
+    ],
+    "en": [
+        "What is this document about?",
+        "Which methods are introduced?",
+        "What is the main conclusion?",
+    ],
+}
+
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def num(value) -> str:
+    """Persian digits in the Persian UI; Latin digits everywhere else."""
+
+    text = str(value)
+    return text.translate(_FA_DIGITS) if st.session_state.lang == "fa" else text
+
+# Vazir is bundled in app/static and wired up in .streamlit/config.toml, so the
+# Persian text renders the same with no internet connection. The rest of the
+# stack is a fallback for machines that do not have it.
+FONT = "'Vazir', 'Vazirmatn', 'IRANSansX', 'IRAN Sans', 'Dana', Tahoma, 'Segoe UI', sans-serif"
 
 
 def tr(key: str) -> str:
@@ -144,41 +179,115 @@ def get_assistant(host: str, embed: str) -> PdfAssistant:
 
 
 def css(lang: str) -> str:
-    base = """
-    @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
-    html, body, .stApp, [data-testid="stSidebar"], input, textarea, button, select,
-    h1, h2, h3, h4, h5, h6, [data-testid="stHeading"] * {
-        font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif !important;
-    }
-    .block-container { padding-top: 2rem; max-width: 1150px; }
-    .src-card { border-left: 2px solid rgba(140,140,150,.45); padding: .35rem .7rem; margin: .35rem 0; }
-    .src-meta { font-size: .78rem; opacity: .75; }
-    .pill { display:inline-block; font-size:.72rem; padding:.1rem .45rem;
-            border:1px solid rgba(140,140,150,.45); border-radius:999px; }
+    base = f"""
+    <style>
+    /* Vazir ships inside app/static and Streamlit serves it from /app/static,
+       so the Persian UI renders the same with no internet connection.
+       .streamlit/config.toml registers the same family for the app shell, but
+       that file is only read from the directory Streamlit was started in;
+       declaring the faces here too keeps the font alive when it is not. */
+    @font-face {{
+        font-family: 'Vazir';
+        src: url('/app/static/Vazir-Regular.ttf') format('truetype');
+        font-weight: 400; font-style: normal; font-display: swap;
+    }}
+    @font-face {{
+        font-family: 'Vazir';
+        src: url('/app/static/Vazir-Medium.ttf') format('truetype');
+        font-weight: 500; font-style: normal; font-display: swap;
+    }}
+    @font-face {{
+        font-family: 'Vazir';
+        src: url('/app/static/Vazir-Bold.ttf') format('truetype');
+        font-weight: 700; font-style: normal; font-display: swap;
+    }}
+    /* One font stack for every text node.
+       Icons are excluded on purpose: Material Symbols draws its glyphs from the
+       ligature name ("keyboard_double_arrow_left"), so overriding its family
+       prints that name as visible text. The :not() chain must stay on one line:
+       a line break turns it into a descendant combinator and the exclusion
+       silently stops working. */
+    html, body, .stApp,
+    .stApp *:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded):not(code):not(pre):not(kbd):not(samp) {{
+        font-family: {FONT} !important;
+    }}
+    .stApp code, .stApp pre, .stApp kbd, .stApp samp {{
+        font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace !important;
+    }}
+    .block-container {{ padding-top: 1.6rem; max-width: 1150px; }}
+    .src-card {{ border-left: 2px solid rgba(140,140,150,.45); padding: .35rem .7rem; margin: .35rem 0; }}
+    .src-meta {{ font-size: .78rem; opacity: .75; }}
+    .pill {{ display:inline-block; font-size:.72rem; padding:.1rem .45rem;
+            border:1px solid rgba(140,140,150,.45); border-radius:999px; }}
     /* tighter sidebar: the default spacing wastes a lot of vertical room */
-    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .55rem !important; }
-    [data-testid="stSidebar"] hr { margin: .35rem 0 !important; }
-    [data-testid="stSidebar"] h3 { margin: .1rem 0 !important; font-size: 1.02rem !important; }
-    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size: .84rem; }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: .45rem !important; }}
+    [data-testid="stSidebar"] [data-testid="stElementContainer"] {{ margin-bottom: 0 !important; }}
+    [data-testid="stSidebar"] hr {{ margin: .3rem 0 !important; }}
+    [data-testid="stSidebar"] h3 {{ margin: .05rem 0 !important; font-size: 1rem !important; }}
+    /* Labels at 400 looked thinner than the headings above them, which reads as
+       "the font did not apply". Medium weight and a slightly larger size make
+       the sidebar one consistent typeface. */
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] label,
+    [data-testid="stSidebar"] [data-testid="stRadio"] p {{
+        font-size: .9rem !important; font-weight: 500 !important;
+    }}
+    [data-testid="stSidebar"] button p {{ font-weight: 500 !important; }}
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{ font-size: .76rem; }}
+    </style>
     """
     if lang != "fa":
-        return f"<style>{base}</style>"
+        return base
 
     rtl = """
+    <style>
+    /* ---- the sidebar lives on the right ---- */
     [data-testid="stAppViewContainer"] > [data-testid="stSidebar"] {
         order: 2;
         border-right: none !important;
         border-left: 1px solid rgba(140,140,150,.25);
     }
-    [data-testid="stSidebarCollapsedControl"] { left: auto !important; right: .75rem !important; }
+    /* Collapsed, Streamlit animates the panel down to zero width. The panel
+       already travels towards the right edge (it is order:2), but its contents
+       re-lay-out as the box narrows: every label wraps into a vertical column
+       of letters that paints over the page for the length of the animation.
+       Keeping the inner content at its natural width stops the reflow, so the
+       panel closes like a curtain instead, and the fade hides the clipped edge. */
+    [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+        min-width: 19rem !important;
+    }
+    [data-testid="stSidebar"][data-collapsed="true"] {
+        overflow: hidden !important;
+        pointer-events: none !important;
+        border-left: none !important;
+    }
+    [data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] {
+        opacity: 0;
+    }
+    /* The reopen button is rendered in the header, which is still LTR. It sits
+       just left of the app menu button so the two do not cover each other. */
+    [data-testid="stExpandSidebarButton"] {
+        position: fixed !important;
+        top: 10px !important;
+        right: 3.4rem !important;
+        left: auto !important;
+        z-index: 1000000 !important;
+    }
+    /* With direction:rtl on the sidebar the header row already starts at the
+       right, so the collapse chevron lands on the inner edge by itself. */
+    [data-testid="stSidebarHeader"] { direction: rtl; }
 
-    /* direction on the widget wrappers, not text-align: labels are flex boxes,
-       so aligning text inside them does nothing */
-    [data-testid="stSidebar"] [data-testid="stSlider"],
-    [data-testid="stSidebar"] [data-testid="stCheckbox"],
-    [data-testid="stSidebar"] [data-testid="stFileUploader"],
-    [data-testid="stSidebar"] [data-testid="stRadio"],
+    /* ---- direction on containers, not text-align: labels are flex boxes,
+           so aligning text inside them does nothing ---- */
+    [data-testid="stSidebar"], main.stMain, [data-testid="stMainBlockContainer"] { direction: rtl; }
     [data-testid="stSidebar"] [data-testid="stWidgetLabel"] { direction: rtl; }
+    [data-testid="stCaptionContainer"], [data-testid="stAlert"],
+    [data-testid="stExpander"], [data-testid="stProgress"] { direction: rtl; text-align: right; }
+    /* model names and the server URL are Latin: keep them reading left to right */
+    [data-testid="stSelectbox"] { direction: ltr; }
+    [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] { direction: rtl; }
+    /* the first starter question should sit on the right, like the rest */
+    [data-testid="stHorizontalBlock"] { direction: rtl; }
 
     [data-testid="stMarkdownContainer"], [data-testid="stChatMessage"] { direction: rtl; }
     [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
@@ -186,8 +295,25 @@ def css(lang: str) -> str:
     [data-testid="stMarkdownContainer"] h3 { unicode-bidi: plaintext; text-align: start; }
     [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
     .src-card { border-left: none; border-right: 2px solid rgba(140,140,150,.45); }
+    /* Streamlit's own deploy menu is English-only chrome; this app is local */
+    [data-testid="stAppDeployButton"] { display: none !important; }
+
+    /* Streamlit hard-codes two English strings in the uploader; there is no
+       locale switch, so they are replaced here. The original text is hidden
+       rather than shrunk: its <p> carries its own font-size. */
+    [data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] {
+        display: none !important;
+    }
+    [data-testid="stFileUploaderDropzone"] button::after {
+        content: "انتخاب فایل"; font-size: .85rem;
+    }
+    [data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0 !important; }
+    [data-testid="stFileUploaderDropzoneInstructions"] span::after {
+        content: "حداکثر ۲۰۰ مگابایت · فقط PDF"; font-size: .72rem;
+    }
+    </style>
     """
-    return f"<style>{base}{rtl}</style>"
+    return base + rtl
 
 
 def split_models(models: list[str], embed_current: str) -> tuple[list[str], list[str]]:
@@ -208,7 +334,7 @@ def render_sources(sources, mode: str) -> None:
             section = f" · {src.section}" if src.section else ""
             st.markdown(
                 f'<div class="src-card"><span class="pill">{tr("page")} {src.page}</span>'
-                f'<span class="src-meta">{section} · {tr("score")} {src.score:.2f}</span><br>'
+                f'<span class="src-meta">{section} · {tr("score")} {num(f"{src.score:.2f}")}</span><br>'
                 f"{src.preview}…</div>",
                 unsafe_allow_html=True,
             )
@@ -219,6 +345,7 @@ def init_state() -> None:
     st.session_state.setdefault("messages", [])
     st.session_state.setdefault("doc_id", None)
     st.session_state.setdefault("doc_title", None)
+    st.session_state.setdefault("pending", None)
 
 
 def sidebar(assistant: PdfAssistant, settings) -> dict:
@@ -243,7 +370,7 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
             installed = []
         llm_options, embed_options = split_models(installed, settings.embed_model)
 
-        st.caption(f"{tr('host')}: `{settings.ollama_host}`")
+        st.caption(f"{tr('host')}: {settings.ollama_host}")
         st.caption(tr("host_hint"))
 
         llm_model = st.selectbox(
@@ -283,7 +410,10 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
 
                 def progress(stage: str, done: int, total: int) -> None:
                     ratio = (done / total) if total else 0.0
-                    bar.progress(min(ratio, 1.0), text=f"{labels.get(stage, stage)} — {done}/{total}")
+                    bar.progress(
+                        min(ratio, 1.0),
+                        text=f"{labels.get(stage, stage)} — {num(done)}/{num(total)}",
+                    )
 
                 try:
                     report = assistant.index_pdf(target, force=force, progress=progress)
@@ -304,13 +434,20 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
                     if report.skipped:
                         st.info(tr("already"))
                     else:
-                        st.success(f"{tr('ready')}: {report.pages}p · {report.chunks} · {report.seconds}s")
+                        st.success(
+                            f"{tr('ready')}: "
+                            + tr("summary").format(
+                                pages=num(report.pages),
+                                chunks=num(report.chunks),
+                                seconds=num(report.seconds),
+                            )
+                        )
 
         docs = assistant.registry.all()
         if docs:
             st.divider()
             st.caption(tr("indexed_docs"))
-            options = {f"{r.title} ({r.pages}p)": r for r in docs}
+            options = {tr("doc_label").format(title=r.title, pages=num(r.pages)): r for r in docs}
             labels = list(options.keys())
             current = next(
                 (lbl for lbl, r in options.items() if r.doc_id == st.session_state.doc_id), None
@@ -335,8 +472,8 @@ def sidebar(assistant: PdfAssistant, settings) -> dict:
         health = assistant.health()
         st.divider()
         if health["ollama_up"]:
-            st.caption(f"{tr('status_up')} · {len(health['models'])}")
-            st.caption(f"{tr('active_model')}: `{llm_model}`")
+            st.caption(f"{tr('status_up')} · " + tr("models_n").format(n=num(len(health["models"]))))
+            st.caption(f"{tr('active_model')}: {llm_model}")
         else:
             st.error(tr("status_down"))
         for model in health["missing"]:
@@ -371,13 +508,27 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
+    pending = st.session_state.pop("pending", None)
+    # The input is rendered first so this run knows whether the user just asked
+    # something: otherwise the starter buttons stay on screen next to the very
+    # question they were replaced by. It is pinned to the bottom either way.
+    typed = st.chat_input(tr("input"))
+    question = pending or typed
+
+    if not st.session_state.messages and not question:
+        st.caption(tr("suggestion"))
+        columns = st.columns(len(SUGGESTIONS[st.session_state.lang]))
+        for column, sample in zip(columns, SUGGESTIONS[st.session_state.lang]):
+            if column.button(sample, use_container_width=True, key=f"sample-{sample}"):
+                st.session_state.pending = sample
+                st.rerun()
+
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
             if message["role"] == "assistant":
                 render_sources(message.get("sources", []), message.get("mode", "search"))
 
-    question = st.chat_input(tr("input"))
     if not question:
         return
 

@@ -54,6 +54,9 @@ Indexing is also cached by file hash, so re-uploading the same PDF is free.
 - **Page-level citations** — every retrieved passage carries `page` and `section`, shown under the answer.
 - **Strict grounding** — the system prompt forbids outside knowledge; if the answer is not in the
   document the assistant says so instead of guessing.
+- **Conversational** — greetings and small talk are answered as conversation instead of
+  "not found in the document", and a message that is neither is handed to the model with no context,
+  so it can either chat back or admit the document does not cover it.
 - **Bilingual UI** — one toggle switches the whole interface between Persian (RTL, sidebar on the right)
   and English (LTR), and answers follow the language of the question.
 - **Persian-aware text normalisation** — Arabic `ي`/`ك` → Persian `ی`/`ک`, Persian/Arabic digits,

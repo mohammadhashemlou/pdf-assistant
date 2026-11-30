@@ -6,7 +6,12 @@ from typing import Iterator
 
 from rag.config import Settings
 from rag.ollama import OllamaClient
-from rag.prompt import build_chat_messages, build_messages, build_rewrite_messages
+from rag.prompt import (
+    build_chat_messages,
+    build_converse_messages,
+    build_messages,
+    build_rewrite_messages,
+)
 
 
 class Answerer:
@@ -62,8 +67,32 @@ class Answerer:
             model or self.settings.llm_model,
             messages,
             num_ctx=min(self.settings.num_ctx, 2048),
-            temperature=self.settings.temperature,
+            # conversation wants some variety; grounded answers want none
+            temperature=max(self.settings.temperature, 0.5),
             max_tokens=160,
+        )
+
+    def converse(
+        self,
+        question: str,
+        title: str,
+        history: list[dict[str, str]] | None = None,
+        model: str | None = None,
+    ) -> Iterator[tuple[str, str]]:
+        """No retrieval hit: let the model chat, or admit the answer is absent.
+
+        Buffered on purpose. A conversational reply is short, and buffering lets
+        the caller swap a bare "not found" for a friendlier sentence without
+        streaming the wrong thing first.
+        """
+
+        messages = build_converse_messages(question, title, history)
+        yield from self.client.stream_events(
+            model or self.settings.llm_model,
+            messages,
+            num_ctx=min(self.settings.num_ctx, 2048),
+            temperature=max(self.settings.temperature, 0.4),
+            max_tokens=200,
         )
 
     def rewrite_question(

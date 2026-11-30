@@ -188,13 +188,34 @@ class PdfAssistant:
 
         context, sources = self.retriever.build_context(hits, persian=is_persian(question))
 
-        yield {"type": "sources", "sources": sources, "query": search_query, "mode": mode}
-
         if not sources:
-            message = refusal_message(question)
-            yield {"type": "token", "text": message}
-            yield {"type": "done", "answer": message, "refused": True}
+            # Nothing in the document matched. Before refusing, ask the model
+            # whether this was a document question at all: "چخبر" and "how are
+            # you?" are conversation, and answering them with "not found in the
+            # document" is technically correct and a terrible chat experience.
+            yield {"type": "sources", "sources": [], "query": search_query, "mode": "chat"}
+            record = self.registry.get(resolved_doc) if resolved_doc else None
+            title = record.title if record else ""
+            pieces: list[str] = []
+            try:
+                for kind, text in self.answerer.converse(question, title, history, model=model):
+                    if kind != "thinking":
+                        pieces.append(text)
+            except OllamaError:
+                pieces = []
+
+            reply = "".join(pieces).strip()
+            if not reply or looks_like_refusal(reply):
+                message = refusal_message(question)
+                yield {"type": "token", "text": message}
+                yield {"type": "done", "answer": message, "refused": True, "mode": "chat"}
+                return
+
+            yield {"type": "token", "text": reply}
+            yield {"type": "done", "answer": reply, "refused": False, "mode": "chat"}
             return
+
+        yield {"type": "sources", "sources": sources, "query": search_query, "mode": mode}
 
         pieces: list[str] = []
         for kind, text in self.answerer.stream_events(question, context, history, model=model):

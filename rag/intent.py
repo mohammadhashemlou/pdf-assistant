@@ -52,13 +52,48 @@ def is_overview_request(question: str) -> bool:
 
 
 _GREETING = re.compile(
-    r"^\s*(سلام|درود|وقت\s*بخیر|صبح\s*بخیر|عصر\s*بخیر|شب\s*بخیر|"
-    r"hi|hello|hey|yo|good\s+(morning|afternoon|evening))\s*[!.,،؟?]*\s*$",
+    r"^\s*(سلام|درود|سلام\s*علیکم|وقت\s*بخیر|صبح\s*بخیر|عصر\s*بخیر|شب\s*بخیر|"
+    r"چه\s*خبر|چخبر|چه\s*خبری|چطوری|چطورید|چطورین|خوبی|خوبید|حالت\s*چطوره|"
+    r"hi|hello|hey|yo|sup|what'?s\s*up|how\s+are\s+you|how'?s\s+it\s+going|"
+    r"good\s+(morning|afternoon|evening))\s*[!.,،؟?]*\s*$",
     re.IGNORECASE,
 )
 _CLOSING = re.compile(
-    r"^\s*(ممنون|مرسی|متشکرم|سپاس|خداحافظ|خدانگهدار|"
-    r"thanks|thank\s+you|thx|bye|goodbye)\s*[!.,،]*\s*$",
+    r"^\s*(ممنون|مرسی|متشکرم|سپاس|دستت\s*درد\s*نکنه|خداحافظ|خدانگهدار|خدافظ|"
+    r"فعلا|thanks|thank\s+you|thx|bye|goodbye)\s*[!.,،]*\s*$",
+    re.IGNORECASE,
+)
+
+# A greeting is rarely just "سلام". People open with "چطوری داداش", "سلام،
+# وقتت بخیر", "خسته نباشی" — and every wording that is not in a list becomes a
+# bug report ("it said not-found to my hello"). So the list only has to name the
+# greeting *tokens*: strip them, and if at most one word is left the message was
+# conversation. "سلام، خلاصه بده" keeps two content words and stays a question.
+_GREETING_TOKENS = re.compile(
+    r"(?<!\S)(?:"
+    r"سلام|سلام\s+علیکم|علیکم\s+سلام|درود|"
+    r"وقت\s+بخیر|وقتت\s+بخیر|وقت\s+شما\s+بخیر|صبح\s+بخیر|ظهر\s+بخیر|عصر\s+بخیر|شب\s+بخیر|"
+    r"چه\s+خبر|چه\s+خبری|چخبر|چطوری|چطورید|چطورین|چطوره|حالت\s+چطوره|حال\s+شما|"
+    r"خوبی|خوبید|خوبین|خسته\s+نباشی|خسته\s+نباشید|"
+    r"ممنون|مرسی|متشکرم|سپاس|دستت\s+درد\s+نکنه|لطف\s+داری|"
+    r"خداحافظ|خدانگهدار|خدافظ|فعلا|بای|"
+    r"hi|hello|hey|yo|sup|what'?s\s+up|how\s+are\s+you|how'?s\s+it\s+going|"
+    r"good\s+(?:morning|afternoon|evening)|thanks|thank\s+you|thx|bye|goodbye"
+    r")(?!\S)",
+    re.IGNORECASE,
+)
+_LEFTOVER = re.compile(r"[!.,،؛:؟?…\-–\s]+")
+
+# What is left after the greeting tokens is allowed to be a word or two of
+# politeness ("داداش", "از توضیحاتت"), but a request word means the message is a
+# real question wearing a greeting: "سلام، خلاصه بده" must still be answered.
+_REQUEST = re.compile(
+    r"(?<!\S)(?:"
+    r"بده|بدهید|بگو|بگویید|بگین|کن|کنید|بنویس|نشان|بیشتر|"
+    r"توضیح|خلاصه|تحلیل|مقایسه|فهرست|"
+    r"چیه|چیست|چرا|چگونه|کجا|چند|چقدر|کی|چه"
+    r"|what|why|how|which|when|where|who|explain|summar\w*|describe|list|tell|give|show"
+    r")(?!\S)",
     re.IGNORECASE,
 )
 
@@ -72,4 +107,13 @@ def is_smalltalk(question: str) -> bool:
     """
 
     text = question.replace("\u200c", " ").strip()
-    return bool(_GREETING.match(text) or _CLOSING.match(text))
+    if not text:
+        return False
+    if _GREETING.match(text) or _CLOSING.match(text):
+        return True
+    if not _GREETING_TOKENS.search(text):
+        return False
+    rest = _LEFTOVER.sub(" ", _GREETING_TOKENS.sub(" ", text)).strip()
+    if len(rest.split()) > 2:
+        return False
+    return not _REQUEST.search(rest)
