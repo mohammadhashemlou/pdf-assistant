@@ -38,6 +38,8 @@
   --shadow: 0 1px 2px rgba(27, 26, 24, 0.04), 0 8px 24px rgba(27, 26, 24, 0.06);
   --user-bubble: #efeeea;
   --code: #f0eeea;
+  --scroll-thumb: rgba(27, 26, 24, 0.22);
+  --scroll-thumb-hover: rgba(27, 26, 24, 0.42);
 }
 
 :root[data-theme="dark"] {
@@ -55,6 +57,8 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
   --user-bubble: #26262d;
   --code: #26262d;
+  --scroll-thumb: rgba(236, 235, 231, 0.2);
+  --scroll-thumb-hover: rgba(236, 235, 231, 0.4);
 }
 
 /* -------------------------------------------------------------------- base */
@@ -99,6 +103,55 @@ button {
   outline-offset: 2px;
 }
 
+/* --------------------------------------------------------------- scrollbars */
+/* The Windows default is a 17px grey trough with arrow buttons — far too loud
+   next to a 328px sidebar and a 780px chat column. This is a thin, translucent
+   thumb on an invisible track: present when you look for it, gone when you
+   don't. */
+@supports (-moz-appearance: none) {
+  /* Firefox only. Chromium understands these two properties too, but setting
+     them there makes it drop every ::-webkit-scrollbar rule below and fall back
+     to its own plain thin bar — so the block stays out of Chromium's way. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  /* a 6px pill inside a 12px lane: the transparent border is what makes it
+     look detached from the panel edge instead of painted on */
+  background-color: var(--scroll-thumb);
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  transition: background-color 0.15s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* the sidebar lanes are only ~330px wide, so they get a tighter lane and a
+   4px pill instead of the 6px used by the chat column */
+.sidebar-scroll::-webkit-scrollbar,
+.sidebar-docs::-webkit-scrollbar {
+  width: 10px;
+}
+
 /* ------------------------------------------------------------------- shell */
 .shell {
   display: flex;
@@ -130,6 +183,7 @@ button {
 
 .sidebar-scroll {
   flex: 0 1 auto;
+  scrollbar-gutter: stable;
   /* without this a flex child refuses to shrink below its content and the
      footer ends up underneath the last control instead of below it */
   min-height: 0;
@@ -143,6 +197,7 @@ button {
 
 .sidebar-docs {
   flex: 1 1 auto;
+  scrollbar-gutter: stable;
   /* small enough that the settings column above it keeps its last line — the
      note under the Index button — visible on a laptop screen */
   min-height: 56px;
@@ -602,6 +657,7 @@ button {
 .chat-scroll {
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding: 22px 20px 18px;
 }
