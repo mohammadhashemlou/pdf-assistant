@@ -17,6 +17,36 @@ class OllamaError(RuntimeError):
     """Raised when the local Ollama server is unreachable or misbehaving."""
 
 
+def _describe_error(response, model: str) -> str:
+    """Turn an Ollama error response into something a user can act on.
+
+    `raise_for_status()` alone produces "400 Client Error: Bad Request", which
+    says nothing about the cause. The two 400s worth naming are an empty model
+    name and an embedding model sent to the chat endpoint — both are easy to end
+    up with when a stale model name survives in the browser.
+    """
+
+    try:
+        detail = str((response.json() or {}).get("error") or "")
+    except ValueError:
+        detail = response.text or ""
+    detail = detail.strip()
+
+    if "does not support chat" in detail:
+        return (
+            f"'{model}' is an embedding model, not a chat model. "
+            "Pick a chat model in the sidebar — for example qwen3:4b-instruct-2507-q4_K_M."
+        )
+    if "model is required" in detail:
+        return (
+            "No language model was selected. Reload the page; if it happens again, "
+            "check that Ollama reports at least one chat model: ollama list"
+        )
+    if detail:
+        return f"Ollama rejected the request ({response.status_code}): {detail}"
+    return f"Ollama rejected the request ({response.status_code}) for model '{model}'."
+
+
 class OllamaClient:
     def __init__(self, host: str = "http://127.0.0.1:11434", timeout: int = 300) -> None:
         self.host = host.rstrip("/")
@@ -136,7 +166,8 @@ class OllamaClient:
                     raise OllamaError(
                         f"Model '{model}' is not installed. Run: ollama pull {model}"
                     )
-                r.raise_for_status()
+                if r.status_code != 200:
+                    raise OllamaError(_describe_error(r, model))
                 for line in r.iter_lines(decode_unicode=True):
                     if not line:
                         continue

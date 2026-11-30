@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ask, deleteDocument, fetchDocuments, fetchHealth, indexDocument } from "@/lib/api";
 import { num, t } from "@/lib/i18n";
+import { splitModels } from "@/lib/models";
 import type { DocRecord, Health, Lang, Message, Theme } from "@/lib/types";
 import Chat from "./Chat";
 import Sidebar, { type Indexing } from "./Sidebar";
@@ -124,11 +125,23 @@ export default function AppShell() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  // First run only: adopt the server's configured models when nothing is stored.
+  // Adopt the server's configured models, and repair a stored value that is no
+  // longer usable — a stale name left in localStorage by an older build used to
+  // be sent to Ollama as-is, which fails every question with a bare 400.
   useEffect(() => {
     if (!health) return;
-    if (!llm) setLlm(health.llm_model);
-    if (!embed) setEmbed(health.embed_model);
+    const options = splitModels(health.models, health.embed_model);
+    const chatModels = options.llm.filter((m) => m !== health.embed_model);
+    const fallbackLlm = chatModels.includes(health.llm_model)
+      ? health.llm_model
+      : (chatModels[0] ?? "");
+
+    if (!llm || !chatModels.includes(llm)) {
+      if (fallbackLlm) setLlm(fallbackLlm);
+    }
+    if (!embed || !options.embed.includes(embed)) {
+      setEmbed(health.embed_model);
+    }
   }, [health, llm, embed, setLlm, setEmbed]);
 
   // Pick a document on first load, and re-pick if the stored one was deleted
