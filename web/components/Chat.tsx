@@ -15,6 +15,7 @@ type Props = {
   canChat: boolean;
   docTitle: string | null;
   docMeta: string | null;
+  sidebarOpen: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
   onMenu: () => void;
@@ -22,8 +23,20 @@ type Props = {
 };
 
 export default function Chat(props: Props) {
-  const { copy, lang, messages, busy, canChat, docTitle, docMeta, onSend, onStop, onMenu, onClear } =
-    props;
+  const {
+    copy,
+    lang,
+    messages,
+    busy,
+    canChat,
+    docTitle,
+    docMeta,
+    sidebarOpen,
+    onSend,
+    onStop,
+    onMenu,
+    onClear,
+  } = props;
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -67,9 +80,11 @@ export default function Chat(props: Props) {
       <div className="topbar">
         <button
           type="button"
-          className="icon-button menu-button"
+          className="icon-button sidebar-toggle"
           onClick={onMenu}
-          aria-label={copy.document}
+          title={copy.toggleSidebar}
+          aria-label={copy.toggleSidebar}
+          aria-expanded={sidebarOpen}
         >
           <MenuIcon size={16} />
         </button>
@@ -117,11 +132,6 @@ export default function Chat(props: Props) {
 
           {messages.map((message) => (
             <div key={message.id} className="msg" data-role={message.role}>
-              {message.role === "assistant" && (
-                <span className="avatar">
-                  <SparkIcon size={14} />
-                </span>
-              )}
               <div className="msg-body">
                 {message.role === "assistant" && message.streaming && !message.content ? (
                   <div className="thinking">
@@ -164,6 +174,14 @@ export default function Chat(props: Props) {
                   />
                 )}
               </div>
+              {/* The avatar comes after the body in the DOM so that anchoring the
+                  row to the inline-end puts it on the outer edge in both
+                  directions — right of the text in English, left in Persian. */}
+              {message.role === "assistant" && (
+                <span className="avatar">
+                  <SparkIcon size={14} />
+                </span>
+              )}
             </div>
           ))}
         </div>

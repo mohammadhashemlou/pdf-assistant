@@ -50,12 +50,11 @@ flowchart LR
 Two separate paths is the key design decision: the expensive work happens once, and questions stay fast.
 Indexing is also cached by file hash, so re-uploading the same PDF is free.
 
-On top of the pipeline sit two interchangeable frontends — pick one, they share the same `rag/` code:
+The pipeline is plain Python; `api/` puts it behind HTTP and `web/` is the UI:
 
 ```mermaid
 flowchart LR
     R[rag.pipeline] --> A[api/<br/>FastAPI + SSE]
-    R --> S[app/<br/>Streamlit]
     A --> W[web/<br/>Next.js + React]
 ```
 
@@ -70,9 +69,7 @@ flowchart LR
   so it can either chat back or admit the document does not cover it.
 - **Bilingual UI** — one toggle switches the whole interface between Persian (RTL, sidebar on the right)
   and English (LTR), and answers follow the language of the question. The Persian side is Persian all
-  the way down: numbers, the ⋮ menu and the uploader chrome are translated, not just the labels.
-- **Two frontends, one pipeline** — a React/Next.js app (`web/`) over a FastAPI service (`api/`) for
-  proper component-level control, plus a single-file Streamlit UI (`app/`) that needs no Node toolchain.
+  the way down: numbers, the sidebar and the uploader chrome are translated, not just the labels.
 - **Light and dark themes** — a switch in the sidebar swaps the palette at runtime; the choice sticks.
 - **Persian-aware text normalisation** — Arabic `ي`/`ك` → Persian `ی`/`ک`, Persian/Arabic digits,
   bidi control characters and tatweel are cleaned before embedding.
@@ -86,7 +83,7 @@ flowchart LR
 |---|---|---|
 | Python | 3.10+ | tested on 3.13 |
 | [Ollama](https://ollama.com/download) | latest | runs the LLM and the embedding model |
-| Node.js | 20+ | only for the React frontend (`web/`) |
+| Node.js | 20+ | runs the frontend (`web/`) |
 | Disk | ~5 GB | models + vector store |
 | GPU | optional | 8 GB VRAM comfortably runs a 4B model |
 
@@ -110,18 +107,13 @@ python cli/doctor.py
 python cli/index_pdf.py data/pdfs/your-file.pdf
 python cli/ask.py
 
-# 5a. React frontend — two terminals, two windows
+# 5. start the two servers — two terminals, two windows
 scripts\run_api.bat            # FastAPI + SSE on http://127.0.0.1:8000
 scripts\run_web.bat            # Next.js on http://localhost:3000
 # then open http://localhost:3000
-
-# 5b. or the single-file Streamlit UI (no Node needed)
-streamlit run app/streamlit_app.py
 ```
 
-The two frontends are interchangeable — both talk to the same `rag/` pipeline and the same vector
-store, so documents you index in one show up in the other. `run_web.bat` runs `npm install` on first
-use; on macOS or Linux start the two servers by hand:
+`run_web.bat` runs `npm install` on first use. On macOS or Linux start the two servers by hand:
 
 ```bash
 .venv/bin/uvicorn api.main:app --port 8000 --reload   # terminal 1
@@ -253,9 +245,8 @@ web/
   app/          Next.js App Router pages, layout, global styles
   components/   Sidebar, Chat, Sources, AppShell
   lib/          api client, i18n strings, types, model helpers
-app/            Streamlit UI (the single-file alternative)
 cli/            doctor, index, interactive chat
-scripts/        run_ollama.bat, run_api.bat, run_web.bat
+scripts/        run_ollama.bat, run_api.bat, run_web.bat, shots.py
 tests/          unit tests (pytest)
 ```
 
@@ -279,9 +270,9 @@ no CORS setup to get wrong. Point it elsewhere with `API_ORIGIN`:
 API_ORIGIN=http://192.168.1.20:8000 npm run dev
 ```
 
-Why React instead of staying on Streamlit: the whole UI is now ordinary components with real state,
-so a new control is a few lines of JSX rather than a CSS override aimed at Streamlit's generated DOM.
-The Streamlit app remains in `app/` for anyone who wants the zero-dependency path.
+Why React instead of a Python UI framework: the whole interface is ordinary components with real
+state, so a new control is a few lines of JSX rather than a CSS override aimed at someone else's
+generated DOM. The Python side never renders HTML — it only answers questions.
 
 ## Troubleshooting
 
@@ -369,12 +360,8 @@ MIT — see [LICENSE](LICENSE).
    ollama pull bge-m3
    ```
 2. در پوشه پروژه: `python -m venv .venv` و بعد `.venv\Scripts\activate` و `pip install -r requirements.txt`
-3. یکی از دو رابط را بالا بیاور:
-   - **رابط React:** دو پنجره‌ی cmd باز کن، در اولی `scripts\run_api.bat` و در دومی `scripts\run_web.bat`
-     را اجرا کن، بعد `http://localhost:3000` را باز کن. (برای این راه Node.js 20 به بالا لازم است و
-     یک‌بار هم `cd web` و `npm install`.)
-   - **رابط Streamlit:** `streamlit run app/streamlit_app.py`
-
-هر دو رابط به یک انبار برداری وصل‌اند، پس فایلی که در یکی ایندکس کنی در دیگری هم هست.
+3. دو پنجره‌ی cmd باز کن: در اولی `scripts\run_api.bat` و در دومی `scripts\run_web.bat` را اجرا کن،
+   بعد `http://localhost:3000` را باز کن. (Node.js 20 به بالا لازم است؛ نصب بسته‌های فرانت هم
+   خودکار انجام می‌شود.)
 
 مدل‌ها فقط یک‌بار دانلود می‌شوند و بعد از آن همه‌چیز آفلاین کار می‌کند.

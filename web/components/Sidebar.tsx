@@ -254,6 +254,8 @@ export default function Sidebar(props: Props) {
           {indexing ? copy.indexing : copy.index}
         </button>
 
+        <p className="index-hint">{copy.indexHint}</p>
+
         {indexing && (
           <div className="progress">
             <div className="progress-bar">

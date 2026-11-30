@@ -115,6 +115,17 @@ button {
   flex-direction: column;
   min-height: 0;
   z-index: 20;
+  transition: margin-inline-start 0.22s ease, opacity 0.18s ease;
+}
+
+/* Collapsed on desktop: a negative inline-start margin pulls the column out of
+   the row, so <main> takes the space back and the transition still animates. */
+@media (min-width: 901px) {
+  .shell[data-sidebar="closed"] .sidebar {
+    margin-inline-start: -329px;
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .sidebar-scroll {
@@ -124,7 +135,7 @@ button {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 16px 10px;
+  padding: 16px 16px 4px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -132,7 +143,9 @@ button {
 
 .sidebar-docs {
   flex: 1 1 auto;
-  min-height: 72px;
+  /* small enough that the settings column above it keeps its last line — the
+     note under the Index button — visible on a laptop screen */
+  min-height: 56px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 16px 2px;
@@ -263,7 +276,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .field-label {
@@ -293,6 +306,14 @@ button {
   font-size: 11px;
   color: var(--faint);
   line-height: 1.55;
+}
+
+/* Sits under the Index button: what indexing actually does, in one breath. */
+.index-hint {
+  margin: 8px 2px 0;
+  font-size: 10.5px;
+  line-height: 1.8;
+  color: var(--faint);
 }
 
 .select {
@@ -574,8 +595,8 @@ button {
   unicode-bidi: plaintext;
 }
 
-.menu-button {
-  display: none;
+.sidebar-toggle {
+  flex: none;
 }
 
 .chat-scroll {
@@ -644,8 +665,13 @@ button {
   align-items: flex-start;
 }
 
-/* the user's turn sits on the end side of the column: left in RTL, right in LTR */
+/* Your own turn sits on the start side — right in Persian, left in English —
+   and the assistant answers from the opposite side. */
 .msg[data-role="user"] {
+  justify-content: flex-start;
+}
+
+.msg[data-role="assistant"] {
   justify-content: flex-end;
 }
 
@@ -666,11 +692,11 @@ button {
 
 .msg-body {
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
+  max-width: 82%;
 }
 
 .msg[data-role="user"] .msg-body {
-  flex: 0 1 auto;
   max-width: 78%;
 }
 
@@ -946,7 +972,10 @@ button {
     transform: translateX(102%);
   }
 
-  .sidebar[data-open="true"] {
+  /* The open state has to out-specify the RTL rule above, otherwise the drawer
+     stays off-screen in Persian however many times the button is pressed. */
+  .sidebar[data-open="true"],
+  :root[dir="rtl"] .sidebar[data-open="true"] {
     transform: translateX(0);
   }
 
@@ -956,10 +985,6 @@ button {
     inset: 0;
     background: rgba(0, 0, 0, 0.35);
     z-index: 10;
-  }
-
-  .menu-button {
-    display: grid;
   }
 
   .chat-scroll {

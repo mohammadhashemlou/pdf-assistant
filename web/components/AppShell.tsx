@@ -16,6 +16,7 @@ const KEYS = {
   embed: "pa-embed",
   k: "pa-k",
   rewrite: "pa-rewrite",
+  sidebar: "pa-sidebar",
 };
 
 function uid(): string {
@@ -59,6 +60,7 @@ export default function AppShell() {
   const [embed, setEmbed] = useStored<string>(KEYS.embed, "bge-m3");
   const [topK, setTopK] = useStored<number>(KEYS.k, 6);
   const [rewrite, setRewrite] = useStored<boolean>(KEYS.rewrite, true);
+  const [sidebarOpen, setSidebarOpen] = useStored<boolean>(KEYS.sidebar, true);
 
   const [health, setHealth] = useState<Health | null>(null);
   const [docs, setDocs] = useState<DocRecord[]>([]);
@@ -66,7 +68,7 @@ export default function AppShell() {
   const [busy, setBusy] = useState(false);
   const [indexing, setIndexing] = useState<Indexing>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
 
   const abort = useRef<AbortController | null>(null);
   const copy = t(lang);
@@ -84,6 +86,25 @@ export default function AppShell() {
   useEffect(() => {
     document.title = `${copy.title} — ${copy.tagline.split(" — ")[0]}`;
   }, [copy.title, copy.tagline]);
+
+  // One flag drives both the desktop column and the mobile drawer. On a first
+  // visit the drawer starts closed, since on a phone it covers the whole screen.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const apply = () => {
+      setIsMobile(mq.matches);
+      if (mq.matches && window.localStorage.getItem(KEYS.sidebar) === null) {
+        setSidebarOpen(false);
+      }
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [setSidebarOpen]);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpen(!sidebarOpen);
+  }, [sidebarOpen, setSidebarOpen]);
 
   const refresh = useCallback(async () => {
     try {
@@ -247,7 +268,7 @@ export default function AppShell() {
     : null;
 
   return (
-    <div className="shell">
+    <div className="shell" data-sidebar={sidebarOpen ? "open" : "closed"}>
       <Sidebar
         copy={copy}
         lang={lang}
@@ -272,11 +293,13 @@ export default function AppShell() {
         onRewrite={setRewrite}
         indexing={indexing}
         onIndex={handleIndex}
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
+        open={sidebarOpen}
+        onClose={() => {
+          if (isMobile) setSidebarOpen(false);
+        }}
       />
 
-      <div className="backdrop" data-open={menuOpen} onClick={() => setMenuOpen(false)} />
+      <div className="backdrop" data-open={sidebarOpen} onClick={() => setSidebarOpen(false)} />
 
       <main className="main">
         <Chat
@@ -287,9 +310,10 @@ export default function AppShell() {
           canChat={Boolean(docId)}
           docTitle={current?.title ?? null}
           docMeta={docMeta}
+          sidebarOpen={sidebarOpen}
           onSend={send}
           onStop={stop}
-          onMenu={() => setMenuOpen(true)}
+          onMenu={toggleSidebar}
           onClear={() => setMessages([])}
         />
       </main>

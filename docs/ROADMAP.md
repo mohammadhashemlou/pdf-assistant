@@ -37,12 +37,16 @@ Each phase ends with something you can run and verify. No phase depends on unfin
 
 **Done when:** three hand-written questions get correct answers with correct page numbers.
 
-## Phase 5 — Streamlit UI ✅
+## Phase 5 — First UI ✅ (later removed)
 - [x] Upload, index with progress bar, document switcher
 - [x] Streaming chat, sources panel, conversation memory
 - [x] Health checks and actionable error messages
 
 **Done when:** a non-technical user can index and query a PDF without touching the terminal.
+
+> This was a Streamlit app. It worked, but every control needed a CSS override aimed at Streamlit's
+> generated DOM, so it was replaced in Phase 6 and deleted. The lesson stuck: keep the Python side
+> headless and put the UI somewhere it can be edited directly.
 
 ## Phase 6 — FastAPI service and React frontend ✅
 - [x] `api/` — `/api/health`, `/api/documents` (list, upload, delete), `/api/ask` (SSE)
@@ -50,6 +54,7 @@ Each phase ends with something you can run and verify. No phase depends on unfin
 - [x] `web/` — Next.js 15 / React 19 / TypeScript, App Router
 - [x] Persian RTL and English LTR, light and dark, with no flash on first paint
 - [x] Model dropdowns, top-k slider, upload with drag-and-drop, per-document delete
+- [x] Collapsible sidebar that works as a drawer on a phone
 - [x] `next.config.ts` rewrite of `/api/*` so the browser sees a single origin
 
 **Done when:** `scripts\run_api.bat` + `scripts\run_web.bat` gives a working UI at `localhost:3000`
