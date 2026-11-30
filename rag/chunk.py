@@ -139,6 +139,11 @@ def chunk_document(
                 if buffer_len:
                     flush()
                 section = paragraph.text[:120]
+                # The heading opens the section *and* stays in the text: it is
+                # the word a reader searches for ("نتیجه‌گیری"), so dropping it
+                # from the chunk makes exactly those questions unfindable.
+                buffer = [section]
+                buffer_len = len(section)
                 continue
 
             for piece in _pieces(paragraph.text, size):

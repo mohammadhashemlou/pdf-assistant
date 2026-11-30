@@ -22,11 +22,21 @@ twice unless `--force` is passed.
 
 `rag/extract.py` uses PyMuPDF's `dict` output rather than plain text, because block and span
 information is what makes heading detection possible. A block is treated as a heading when its font is
-clearly larger than the page median, or when it is bold, short and unpunctuated, or when it matches a
-numbered-section pattern (`2.1`, `3.`, `IV.`).
+clearly larger than the body, or when it is mostly bold, short and unpunctuated, or when it matches a
+numbered-section pattern (`2.1`, `۳-۱`, `IV.`), or when it starts with a word that only headings use
+(فصل، چکیده، نتیجه‌گیری، منابع …).
 
-Headings become the `section` value attached to every following chunk. That is what lets an answer say
-*"page 4, Methodology"* instead of just *"page 4"*.
+Two details are worth the trouble. The **body size is measured across the whole document, weighted by
+characters**, not per page: on a page of footnotes the median span size drops to the footnote size,
+every paragraph then looks "larger than the body", and those paragraphs get classified as headings —
+which also removed them from the chunks. A 105-page thesis lost its introduction that way. And
+**boldness is a ratio, not a flag**: one bold term inside a paragraph used to be enough to turn the
+paragraph into a heading.
+
+Headings become the `section` value attached to every following chunk, and the heading line itself
+stays in the chunk text. That is what lets an answer say *"page 4, Methodology"* instead of just
+*"page 4"*, and it is how "what does the conclusion say?" finds a section whose body never repeats the
+word "conclusion".
 
 **Persian normalisation** happens before chunking, not after. Arabic `ي` and `ك` are the same letters as
 Persian `ی` and `ک` but different code points; without normalisation a query using one form will not

@@ -7,6 +7,7 @@ request the app makes is visible and easy to debug.
 from __future__ import annotations
 
 import json
+import time
 from typing import Iterator
 
 import requests
@@ -53,14 +54,34 @@ class OllamaClient:
         if not texts:
             return []
         payload = {"model": model, "input": texts}
-        try:
-            r = self._session.post(f"{self.host}/api/embed", json=payload, timeout=self.timeout)
+        last_error = ""
+        # A batch occasionally comes back 400 while Ollama is still swapping the
+        # embedding model in or out of memory. One retry after a short pause is
+        # enough, and the body of the failed response is kept for the message:
+        # without it the user only sees "400 Bad Request".
+        for attempt in (0, 1):
+            try:
+                r = self._session.post(
+                    f"{self.host}/api/embed", json=payload, timeout=self.timeout
+                )
+            except requests.RequestException as exc:
+                last_error = str(exc)
+                if attempt == 0:
+                    time.sleep(1.0)
+                    continue
+                raise OllamaError(f"Embedding request failed: {exc}") from exc
+
             if r.status_code == 404:
                 # very old Ollama builds only expose /api/embeddings
                 return [self._legacy_embed(model, t) for t in texts]
-            r.raise_for_status()
-        except requests.RequestException as exc:
-            raise OllamaError(f"Embedding request failed: {exc}") from exc
+            if r.status_code == 200:
+                break
+
+            last_error = f"{r.status_code}: {r.text[:200]}"
+            if attempt == 0:
+                time.sleep(1.0)
+                continue
+            raise OllamaError(f"Embedding request failed ({last_error})")
 
         data = r.json()
         vectors = data.get("embeddings")

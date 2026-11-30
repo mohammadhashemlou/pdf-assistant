@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import statistics
 from pathlib import Path
 
 from rag.types import Document, Page, Paragraph
@@ -78,35 +77,60 @@ def _join_lines(lines: list[str]) -> str:
 
 
 # ------------------------------------------------------------------ detection
-_NUMBERED = re.compile(r"^(\d+(?:\.\d+)*)[.)\-]?\s+\S")
-_SENTENCE_END = (".", "!", "?", "\u061f", "\u06d4")
+# Persian theses number with Persian digits and chain the parts with hyphens:
+# "۲-۱-۳ عنوان". \d matches those digits in Python, but the chain needs its own
+# separator class.
+_DIGITS = r"[\d\u06f0-\u06f9\u0660-\u0669]"
+_NUMBERED = re.compile(rf"^{_DIGITS}+(?:[.\-]{_DIGITS}+)*[.)\-]?\s+\S")
+_TERMINAL = (".", "!", "?", "\u061f", "\u06d4", "،", ",", ";")
+# Lines that are headings by name, whatever their size.
+_HEADING_WORDS = re.compile(
+    r"^(?:فصل|بخش|پیوست|ضمیمه|چکیده|مقدمه|نتیجه\s*گیری|نتیجه‌گیری|منابع|مراجع|فهرست|"
+    r"سپاسگزاری|تقدیر|سپاس|کلمات\s+کلیدی|واژه\s*های\s+کلیدی|"
+    r"abstract|introduction|conclusion|references|bibliography|contents|chapter|section|appendix)\b",
+    re.IGNORECASE,
+)
 
 
-def _looks_like_heading(text: str, size: float, body: float, bold: bool) -> bool:
-    if not text or len(text) > 140 or len(text.split()) > 18:
+def _looks_like_heading(text: str, size: float, body: float, bold_ratio: float) -> bool:
+    """Decide whether a block is a heading rather than body text.
+
+    The size test needs a *document-wide* body size: on a page with footnotes or
+    a dense reference list the per-page median drops well below the body text,
+    and then every paragraph looks "bigger than the body" and is treated as a
+    heading. Those blocks were also dropped from the chunks, so a thesis lost
+    its introduction that way.
+    """
+
+    text = text.strip()
+    if not text or len(text) > 100 or len(text.split()) > 14:
         return False
-    if size >= body * 1.12:
+    if text.endswith(_TERMINAL):
+        return False
+    if _HEADING_WORDS.match(text):
         return True
-    if bold and size >= body * 0.97 and not text.endswith(_SENTENCE_END):
+    if size >= body * 1.15:
         return True
-    if _NUMBERED.match(text) and len(text) <= 120:
+    if bold_ratio >= 0.6 and size >= body * 0.98:
         return True
-    if len(text) > 3 and text.isupper() and not text.endswith(_SENTENCE_END):
+    if _NUMBERED.match(text) and len(text) <= 80:
+        return True
+    if len(text) > 3 and text.isupper():
         return True
     return False
 
 
-def _page_paragraphs(page, body_hint: float) -> tuple[list[Paragraph], list[float]]:
+def _page_paragraphs(page, body: float) -> tuple[list[Paragraph], list[float]]:
     data = page.get_text("dict")
     sizes: list[float] = []
-    raw: list[tuple[float, float, str, float, bool]] = []
+    raw: list[tuple[float, float, str, float, float]] = []
 
     for block in data.get("blocks", []):
         if block.get("type") != 0:  # 0 == text block
             continue
         lines: list[str] = []
         block_size = 0.0
-        bold = False
+        chars = bold_chars = 0
         for line in block.get("lines", []):
             pieces: list[str] = []
             for span in line.get("spans", []):
@@ -119,28 +143,58 @@ def _page_paragraphs(page, body_hint: float) -> tuple[list[Paragraph], list[floa
                 size = float(span.get("size", 0.0) or 0.0)
                 sizes.append(size)
                 block_size = max(block_size, size)
+                chars += len(txt.strip())
                 if int(span.get("flags", 0)) & 2 ** 4:  # bold flag
-                    bold = True
+                    bold_chars += len(txt.strip())
             joined = "".join(pieces).strip()
             if joined:
                 lines.append(joined)
         text = _join_lines(lines)
         if text:
-            raw.append((block.get("bbox", (0, 0, 0, 0))[1], block.get("bbox", (0, 0, 0, 0))[0], text, block_size, bold))
+            # A block with one bold word in it is body text, not a heading; the
+            # share of bold characters is what separates the two.
+            ratio = bold_chars / chars if chars else 0.0
+            bbox = block.get("bbox", (0, 0, 0, 0))
+            raw.append((bbox[1], bbox[0], text, block_size, ratio))
 
-    body = body_hint
-    if sizes:
-        body = statistics.median(sizes) or body_hint
+    if not sizes:
+        return [], []
 
     raw.sort(key=lambda item: (round(item[0] / 4), item[1]))
 
     paragraphs: list[Paragraph] = []
-    for _, _, text, size, bold in raw:
+    for _, _, text, size, ratio in raw:
         text = normalize_text(text)
         if not text:
             continue
-        paragraphs.append(Paragraph(text=text, is_heading=_looks_like_heading(text, size, body, bold)))
+        paragraphs.append(Paragraph(text=text, is_heading=_looks_like_heading(text, size, body, ratio)))
     return paragraphs, sizes
+
+
+def _body_size(doc) -> float:
+    """The size that carries most of the characters in the document.
+
+    Median of the span sizes is the obvious guess and the wrong one: a page of
+    footnotes has more small spans than body spans, so the median lands on the
+    footnote size and the body text starts to look like a heading.
+    """
+
+    weights: dict[float, int] = {}
+    for page in doc:
+        for block in page.get_text("dict").get("blocks", []):
+            if block.get("type") != 0:
+                continue
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    text = span.get("text", "").strip()
+                    if not text:
+                        continue
+                    size = round(float(span.get("size", 0.0) or 0.0), 1)
+                    if 4.0 <= size <= 40.0:
+                        weights[size] = weights.get(size, 0) + len(text)
+    if not weights:
+        return 10.0
+    return max(weights.items(), key=lambda item: item[1])[0]
 
 
 def file_sha256(path: Path, chunk: int = 1 << 20) -> str:
@@ -172,8 +226,9 @@ def extract_pdf(path: str | Path) -> Document:
     pages: list[Page] = []
     all_sizes: list[float] = []
     try:
+        body = _body_size(doc)
         for index, page in enumerate(doc):
-            paragraphs, sizes = _page_paragraphs(page, body_hint=10.0)
+            paragraphs, sizes = _page_paragraphs(page, body)
             all_sizes.extend(sizes)
             pages.append(Page(number=index + 1, paragraphs=paragraphs))
         title = (doc.metadata or {}).get("title") or path.stem

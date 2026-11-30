@@ -55,6 +55,22 @@ def test_headings_become_section_labels():
     assert "NSGA-II" in chunks[0].text
 
 
+def test_heading_stays_in_the_chunk_text():
+    # "what does the conclusion say?" is a search for the word the heading
+    # carries, so the heading has to be part of the searchable text too.
+    doc = make_doc(
+        [
+            [
+                Paragraph("Conclusion", is_heading=True),
+                Paragraph("The proposed algorithm wins in most scenarios. " * 8),
+            ]
+        ]
+    )
+    chunks = chunk_document(doc, size=400, overlap=40, min_chars=10)
+    assert chunks[0].text.startswith("Conclusion")
+    assert chunks[0].section == "Conclusion"
+
+
 def test_overlap_carries_context_between_chunks():
     text = " ".join(f"Fact {i} is stated clearly here." for i in range(40))
     doc = make_doc([[Paragraph(text)]])

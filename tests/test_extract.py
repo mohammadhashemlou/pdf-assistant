@@ -44,3 +44,35 @@ def test_extract_pdf_roundtrip(tmp_path):
     assert extracted.page_count == 1
     assert "grounded" in extracted.pages[0].text
     assert len(extracted.doc_id) == 64
+
+
+@pytest.mark.skipif(fitz is None, reason="PyMuPDF not installed")
+def test_footnotes_do_not_turn_body_text_into_headings(tmp_path):
+    """A page full of small spans must not move the body size down.
+
+    The per-page median used to land on the footnote size, every body paragraph
+    looked "larger than the body", and those paragraphs were then dropped from
+    the chunks — a 105-page thesis lost whole sections that way.
+    """
+
+    pdf_path = tmp_path / "footnotes.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 80), "Chapter One", fontsize=18)
+    y = 120
+    for _ in range(6):
+        page.insert_text((72, y), "This body sentence carries most of the characters.", fontsize=14)
+        y += 24
+    for i in range(12):
+        page.insert_text((72, y), f"footnote {i} text", fontsize=6)
+        y += 10
+    doc.save(pdf_path)
+    doc.close()
+
+    from rag.extract import extract_pdf
+
+    extracted = extract_pdf(pdf_path)
+    headings = [p.text for p in extracted.pages[0].paragraphs if p.is_heading]
+    assert headings == ["Chapter One"]
+    # and the body survives, rather than being swallowed as a heading
+    assert "carries most of the characters" in extracted.pages[0].text
