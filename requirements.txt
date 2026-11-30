@@ -4,6 +4,11 @@ chromadb>=0.5.5
 requests>=2.31.0
 python-dotenv>=1.0.1
 
-# UI
+# API (serves the Next.js frontend)
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.9
+
+# Streamlit UI (the single-file alternative to the Next.js frontend)
 streamlit>=1.38.0
 

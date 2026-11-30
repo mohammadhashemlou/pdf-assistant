@@ -17,6 +17,7 @@ Rules:
    Never guess and never fill the gap with general knowledge.
 3. Cite the page for every factual claim, using the page number printed in the passage label.
    Always write the citation exactly like this: {cite}
+   Cite the page only: never write the passage number, the word "Source", or the label itself.
 4. Reuse the document's own terminology for technical terms. Do not invent names, numbers, dates or citations.
 5. Write the entire answer in {language}, whatever language the context passages are in.
 6. Be concise: one to four short paragraphs, or a bulleted list when the question asks for one.

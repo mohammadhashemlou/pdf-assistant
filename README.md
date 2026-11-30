@@ -4,9 +4,11 @@ Ask questions about any PDF and get answers **grounded in the document**, with t
 Everything runs on your own machine: no API keys, no cloud, no per-token cost.
 
 > **Status:** working end to end — index a PDF, ask in Persian or English, get cited answers.
-> Evaluation, packaging and the API layer are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
+> Evaluation and packaging are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![PDF Assistant answering a question about a paper, with a sources panel](docs/screenshot.png)
+
+![The same app in Persian, right-to-left, with a document list and per-answer sources](docs/screenshot-fa.png)
 
 ---
 
@@ -48,6 +50,15 @@ flowchart LR
 Two separate paths is the key design decision: the expensive work happens once, and questions stay fast.
 Indexing is also cached by file hash, so re-uploading the same PDF is free.
 
+On top of the pipeline sit two interchangeable frontends — pick one, they share the same `rag/` code:
+
+```mermaid
+flowchart LR
+    R[rag.pipeline] --> A[api/<br/>FastAPI + SSE]
+    R --> S[app/<br/>Streamlit]
+    A --> W[web/<br/>Next.js + React]
+```
+
 ## Features
 
 - **Fully local** — Ollama only, no outbound requests, works offline.
@@ -60,8 +71,9 @@ Indexing is also cached by file hash, so re-uploading the same PDF is free.
 - **Bilingual UI** — one toggle switches the whole interface between Persian (RTL, sidebar on the right)
   and English (LTR), and answers follow the language of the question. The Persian side is Persian all
   the way down: numbers, the ⋮ menu and the uploader chrome are translated, not just the labels.
-- **Light and dark themes** — a switch in the sidebar swaps the palette at runtime; the choice sticks
-  for the rest of the session.
+- **Two frontends, one pipeline** — a React/Next.js app (`web/`) over a FastAPI service (`api/`) for
+  proper component-level control, plus a single-file Streamlit UI (`app/`) that needs no Node toolchain.
+- **Light and dark themes** — a switch in the sidebar swaps the palette at runtime; the choice sticks.
 - **Persian-aware text normalisation** — Arabic `ي`/`ك` → Persian `ی`/`ک`, Persian/Arabic digits,
   bidi control characters and tatweel are cleaned before embedding.
 - **Follow-up questions** — short questions like "why did they use it?" are rewritten into standalone
@@ -74,6 +86,7 @@ Indexing is also cached by file hash, so re-uploading the same PDF is free.
 |---|---|---|
 | Python | 3.10+ | tested on 3.13 |
 | [Ollama](https://ollama.com/download) | latest | runs the LLM and the embedding model |
+| Node.js | 20+ | only for the React frontend (`web/`) |
 | Disk | ~5 GB | models + vector store |
 | GPU | optional | 8 GB VRAM comfortably runs a 4B model |
 
@@ -97,8 +110,22 @@ python cli/doctor.py
 python cli/index_pdf.py data/pdfs/your-file.pdf
 python cli/ask.py
 
-# 5. or use the UI
+# 5a. React frontend — two terminals, two windows
+scripts\run_api.bat            # FastAPI + SSE on http://127.0.0.1:8000
+scripts\run_web.bat            # Next.js on http://localhost:3000
+# then open http://localhost:3000
+
+# 5b. or the single-file Streamlit UI (no Node needed)
 streamlit run app/streamlit_app.py
+```
+
+The two frontends are interchangeable — both talk to the same `rag/` pipeline and the same vector
+store, so documents you index in one show up in the other. `run_web.bat` runs `npm install` on first
+use; on macOS or Linux start the two servers by hand:
+
+```bash
+.venv/bin/uvicorn api.main:app --port 8000 --reload   # terminal 1
+cd web && npm install && npm run dev                  # terminal 2
 ```
 
 ### Keeping models inside the project
@@ -220,10 +247,41 @@ rag/
   prompt.py     the grounding prompt (the main anti-hallucination control)
   llm.py        streaming answers, follow-up rewriting
   pipeline.py   orchestration: index_pdf(), ask()
+api/
+  main.py       FastAPI: /api/health, /api/documents, /api/ask (SSE)
+web/
+  app/          Next.js App Router pages, layout, global styles
+  components/   Sidebar, Chat, Sources, AppShell
+  lib/          api client, i18n strings, types, model helpers
+app/            Streamlit UI (the single-file alternative)
 cli/            doctor, index, interactive chat
-app/            Streamlit UI
+scripts/        run_ollama.bat, run_api.bat, run_web.bat
 tests/          unit tests (pytest)
 ```
+
+## The React frontend
+
+`web/` is a Next.js 15 / React 19 / TypeScript app. The Python side never renders HTML — `api/`
+exposes the pipeline over HTTP and `web/` consumes it.
+
+| Piece | What it does |
+|---|---|
+| `POST /api/ask` | Server-Sent Events: `sources` → `thinking` → `token`* → `done` |
+| `POST /api/documents` | upload + index, streamed as `progress` events |
+| `GET /api/documents` | the registry: page count, chunk count, date |
+| `DELETE /api/documents/{id}` | remove a document and its vectors |
+| `GET /api/health` | Ollama reachability, installed models, totals |
+
+`next.config.ts` rewrites `/api/*` to the FastAPI origin, so the browser sees one origin and there is
+no CORS setup to get wrong. Point it elsewhere with `API_ORIGIN`:
+
+```bash
+API_ORIGIN=http://192.168.1.20:8000 npm run dev
+```
+
+Why React instead of staying on Streamlit: the whole UI is now ordinary components with real state,
+so a new control is a few lines of JSX rather than a CSS override aimed at Streamlit's generated DOM.
+The Streamlit app remains in `app/` for anyone who wants the zero-dependency path.
 
 ## Troubleshooting
 
@@ -290,7 +348,7 @@ Test document: an 18-page arXiv paper (68,588 characters of extracted text).
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md). Next up: a 20-question evaluation set with retrieval hit-rate
-and faithfulness numbers, a reranker, a FastAPI layer, and Docker packaging.
+and faithfulness numbers, a reranker, and Docker packaging.
 
 ## License
 
@@ -311,6 +369,12 @@ MIT — see [LICENSE](LICENSE).
    ollama pull bge-m3
    ```
 2. در پوشه پروژه: `python -m venv .venv` و بعد `.venv\Scripts\activate` و `pip install -r requirements.txt`
-3. `streamlit run app/streamlit_app.py` — فایل را بارگذاری کن، «ایندکس کن» را بزن، سؤال بپرس.
+3. یکی از دو رابط را بالا بیاور:
+   - **رابط React:** دو پنجره‌ی cmd باز کن، در اولی `scripts\run_api.bat` و در دومی `scripts\run_web.bat`
+     را اجرا کن، بعد `http://localhost:3000` را باز کن. (برای این راه Node.js 20 به بالا لازم است و
+     یک‌بار هم `cd web` و `npm install`.)
+   - **رابط Streamlit:** `streamlit run app/streamlit_app.py`
+
+هر دو رابط به یک انبار برداری وصل‌اند، پس فایلی که در یکی ایندکس کنی در دیگری هم هست.
 
 مدل‌ها فقط یک‌بار دانلود می‌شوند و بعد از آن همه‌چیز آفلاین کار می‌کند.

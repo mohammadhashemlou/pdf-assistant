@@ -44,17 +44,28 @@ Each phase ends with something you can run and verify. No phase depends on unfin
 
 **Done when:** a non-technical user can index and query a PDF without touching the terminal.
 
-## Phase 6 — Make it portfolio-grade ⬜
+## Phase 6 — FastAPI service and React frontend ✅
+- [x] `api/` — `/api/health`, `/api/documents` (list, upload, delete), `/api/ask` (SSE)
+- [x] Indexing progress streamed as `progress` events (thread + queue, since a callback cannot yield)
+- [x] `web/` — Next.js 15 / React 19 / TypeScript, App Router
+- [x] Persian RTL and English LTR, light and dark, with no flash on first paint
+- [x] Model dropdowns, top-k slider, upload with drag-and-drop, per-document delete
+- [x] `next.config.ts` rewrite of `/api/*` so the browser sees a single origin
+
+**Done when:** `scripts\run_api.bat` + `scripts\run_web.bat` gives a working UI at `localhost:3000`
+that indexes, answers with citations, and deletes — in both languages.
+
+## Phase 7 — Make it portfolio-grade ⬜
 - [ ] **Evaluation set** — 20 questions with reference answers and expected pages
 - [ ] **Metrics** — retrieval hit-rate@k, answer faithfulness, refusal correctness, p50/p95 latency
 - [ ] **Model comparison** — 4B vs 8B on the same set (quality, speed, VRAM)
 - [ ] **Reranker** — optional `bge-reranker` stage, measured before/after
-- [ ] **FastAPI layer** — `/index`, `/ask` (SSE), `/documents`
 - [ ] **Docker Compose** — app + Ollama in one command
 - [ ] **CI** — GitHub Actions running pytest on push
+- [ ] **API tests** — `tests/test_api.py` with `TestClient` over health and documents
 - [ ] **Demo** — 30-second screen recording in the README
 
-## Phase 7 — Stretch goals ⬜
+## Phase 8 — Stretch goals ⬜
 - [ ] OCR fallback for scanned PDFs (Tesseract `fas` or a vision model)
 - [ ] Multi-document chat (query across a whole library)
 - [ ] Hybrid retrieval (BM25 + dense) for exact term matching
