@@ -58,7 +58,10 @@ Indexing is also cached by file hash, so re-uploading the same PDF is free.
   "not found in the document", and a message that is neither is handed to the model with no context,
   so it can either chat back or admit the document does not cover it.
 - **Bilingual UI** — one toggle switches the whole interface between Persian (RTL, sidebar on the right)
-  and English (LTR), and answers follow the language of the question.
+  and English (LTR), and answers follow the language of the question. The Persian side is Persian all
+  the way down: numbers, the ⋮ menu and the uploader chrome are translated, not just the labels.
+- **Light and dark themes** — a switch in the sidebar swaps the palette at runtime; the choice sticks
+  for the rest of the session.
 - **Persian-aware text normalisation** — Arabic `ي`/`ك` → Persian `ی`/`ک`, Persian/Arabic digits,
   bidi control characters and tatweel are cleaned before embedding.
 - **Follow-up questions** — short questions like "why did they use it?" are rewritten into standalone
